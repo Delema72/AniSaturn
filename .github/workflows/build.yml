@@ -1,6 +1,9 @@
 name: CMake build
 
 on:
+  push:
+    branches:
+      - ios-player-v1
   workflow_dispatch:
       inputs:
         version_short:
