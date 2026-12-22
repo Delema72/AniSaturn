@@ -30,7 +30,16 @@
 
 @end
 
-static const std::string_view preferred_quality = "720";
+static const std::string_view default_preferred_quality = "720";
+
+static std::string preferred_quality_from_settings() {
+    NSString* quality = [[NSUserDefaults standardUserDefaults] stringForKey:@"selected_video_quality"];
+    if (quality.length == 0) {
+        return std::string(default_preferred_quality);
+    }
+    return std::string([quality UTF8String]);
+}
+
 std::string choose_quality(const std::unordered_map<std::string, std::string>& quals, const std::string_view preffered) {
     auto preferred = quals.find(std::string(preffered.data()));
     if (preferred != quals.end()) {
@@ -71,7 +80,7 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
     [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api){
         auto ep_target = self->_api_proxy.api->episodes().get_episode_target(self->_release_id, self->_source_id, static_cast<int32_t>(self->_source_position));
         self->_streams_arr = self->_api_proxy.parsers->extract_info(ep_target->url);
-        auto selected_stream = choose_quality(self->_streams_arr, preferred_quality);
+        auto selected_stream = choose_quality(self->_streams_arr, preferred_quality_from_settings());
         self->_selected_stream_url = [NSURL URLWithString:TO_NSSTRING(selected_stream)];
         stream_founded = !self->_streams_arr.empty();
         return YES;
@@ -107,6 +116,10 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
     PlayerViewController* player_view_controller = [PlayerViewController new];
     [player_view_controller setDelegate:self];
     player_view_controller.modalPresentationStyle = UIModalPresentationFullScreen;
+    player_view_controller.showsPlaybackControls = YES;
+    player_view_controller.allowsPictureInPicturePlayback = YES;
+    player_view_controller.entersFullScreenWhenPlaybackBegins = YES;
+    player_view_controller.exitsFullScreenWhenPlaybackEnds = NO;
 //    [_pip_controller stopPictureInPicture];
     
     _player_view_controller = player_view_controller;
@@ -134,19 +147,23 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
 }
 
 -(void)runPlayer {
-    _player_view_controller.player = [AVPlayer playerWithURL:_selected_stream_url];
-    AVURLAsset* asset = (AVURLAsset*)_player_view_controller.player.currentItem.asset;
+    if (!_selected_stream_url) {
+        return;
+    }
+    AVPlayer* player = [AVPlayer playerWithURL:_selected_stream_url];
+    player.actionAtItemEnd = AVPlayerActionAtItemEndPause;
+    _player_view_controller.player = player;
     [_player_view_controller.player play];
     
     _player_view_controller.view.backgroundColor = [UIColor blackColor];
     
     AVMutableMetadataItem* title = [AVMutableMetadataItem new];
     title.identifier = AVMetadataCommonIdentifierTitle;
-    title.value = @"YO";
+    title.value = @"AniSaturn";
     title.extendedLanguageTag = @"und";
     AVMutableMetadataItem* desc = [AVMutableMetadataItem new];
     desc.identifier = AVMetadataCommonIdentifierArtist;
-    desc.value = @"HO";
+    desc.value = @"AniSaturn player";
     desc.extendedLanguageTag = @"und";
     _player_view_controller.player.currentItem.externalMetadata = @[
         title,
