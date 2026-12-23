@@ -1,12 +1,12 @@
 workflows:
   anisaturn-unsigned:
-    name: AniSaturn unsigned iPhone IPA
+    name: Anidelux unsigned iPhone IPA
     instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
       xcode: 16.4
       vars:
-        APP_VERSION: "2.2.2"
+        APP_VERSION: "2.3.0"
         BUNDLE_ID: "delta.cion.anisaturn"
     scripts:
       - name: Check Xcode and CMake
@@ -54,10 +54,10 @@ workflows:
           /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist"
           mkdir -p Payload
           ditto "$APP" "Payload/AniSaturn.app"
-          ditto -c -k --keepParent Payload AniSaturn.ipa
-          unzip -tq AniSaturn.ipa
-          unzip -Z1 AniSaturn.ipa > ipa-manifest.txt
+          ditto -c -k --keepParent Payload Anidelux.ipa
+          unzip -tq Anidelux.ipa
+          unzip -Z1 Anidelux.ipa > ipa-manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniSaturn' ipa-manifest.txt
     artifacts:
-      - AniSaturn.ipa
+      - Anidelux.ipa
       - build.log

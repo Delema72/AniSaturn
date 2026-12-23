@@ -10,14 +10,33 @@
 #import "ReleaseHistoryTableViewCells.h"
 #import "StringCvt.h"
 #import "TimeCvt.h"
+#import "PlayerViewController.h"
 
 @interface ReleasesHistoryTableViewController ()
+@property(nonatomic) BOOL followsServerHistory;
+@property(nonatomic) BOOL historyDirty;
 
 @end
 
 @implementation ReleasesHistoryTableViewController
 
+-(instancetype)initWithTableView:(UITableView*)table_view pages:(anixart::Pageable<anixart::Release>::UPtr)pages {
+    self=[super initWithTableView:table_view pages:std::move(pages)];
+    if(self)_followsServerHistory=YES;
+    return self;
+}
+-(void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if(_followsServerHistory){[[PlayerController sharedInstance] flushHistory];if(_historyDirty){_historyDirty=NO;[self refresh];}}
+    [self reloadData];
+}
+-(void)historyChanged:(NSNotification*)notification {
+    _historyDirty=YES;
+    if(_followsServerHistory&&self.viewIfLoaded.window){_historyDirty=NO;[self refresh];}
+    else [self reloadData];
+}
 -(void)tableViewDidLoad {
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(historyChanged:) name:AniHistoryDidChangeNotification object:nil];
     [self.tableView registerClass:ReleaseHistoryTableViewCell.class forCellReuseIdentifier:[ReleaseHistoryTableViewCell getIdentifier]];
 }
 -(CGFloat)tableView:(UITableView *)table_view heightForRowAtIndexPath:(NSIndexPath *)index_path {
@@ -31,7 +50,14 @@
     
     [cell setImageUrl:image_url];
     [cell setTitle:TO_NSSTRING(release->title_ru)];
-    [cell setEpisode:TO_NSSTRING(release->last_view_episode->name)];
+    NSString* episodeName=@"";
+    if(release->last_view_episode){
+        auto episode=release->last_view_episode;
+        episodeName=TO_NSSTRING(episode->name)?:@"";
+        NSTimeInterval resume=[PlayerController savedPositionForReleaseID:release->id sourceID:static_cast<anixart::EpisodeSourceID>(episode->source_id) position:episode->position];
+        if(resume>2)episodeName=[episodeName stringByAppendingFormat:@" · %02ld:%02ld",(long)resume/60,(long)resume%60];
+    }
+    [cell setEpisode:episodeName];
     [cell setTime:time];
     
     return cell;

@@ -25,6 +25,7 @@
 #import "ReleasesTableViewController.h"
 #import "NamedSectionView.h"
 #import "ReleasesHistoryTableViewController.h"
+#import "PlayerViewController.h"
 #import "CenteredCollectionViewFlowLayout.h"
 #import "ReleasesVotesTableViewController.h"
 #import "ReleasesViewController.h"
@@ -171,6 +172,7 @@
 @property(nonatomic, retain) ProfileWatchDynamicsView* watch_dynamics_view;
 @property(nonatomic, retain) RelativeNamedSectionView* watch_dynamics_section_view;
 @property(nonatomic, retain) ReleasesHistoryTableViewController* history_view_controller;
+@property(nonatomic) BOOL historyNeedsRefresh;
 @property(nonatomic, retain) RelativeNamedSectionView* history_section_view;
 @property(nonatomic, retain) NamedSectionsStackView* named_sections_view;
 
@@ -804,8 +806,16 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     return self;
 }
 
+-(void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if(_is_my_profile){[[PlayerController sharedInstance] flushHistory];if(_historyNeedsRefresh&&_is_ui_inited){_historyNeedsRefresh=NO;[self loadProfile];}}
+}
+-(void)onWatchHistoryChanged:(NSNotification*)notification {
+    if(_is_my_profile)_historyNeedsRefresh=YES;
+}
 -(void)viewDidLoad {
     [super viewDidLoad];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onWatchHistoryChanged:) name:AniHistoryDidChangeNotification object:nil];
     
     [self preSetup];
     [self preSetupLayout];

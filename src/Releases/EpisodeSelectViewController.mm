@@ -68,7 +68,7 @@
     [NSLayoutConstraint activateConstraints:@[
         [_name_label.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
         [_name_label.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_name_label.widthAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.widthAnchor multiplier:0.35],
+        [_name_label.trailingAnchor constraintLessThanOrEqualToAnchor:_watched_image_view.leadingAnchor constant:-12],
         [_name_label.heightAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.heightAnchor],
         
         [_watched_image_view.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor],
@@ -114,6 +114,20 @@
     [self preSetup];
     [self preSetupLayout];
     [self loadEpisodes];
+}
+
+-(void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [[PlayerController sharedInstance] flushHistory];
+    if(!_table_view)return;
+    [_table_view reloadData];
+    __block std::vector<anixart::Episode::Ptr> refreshed;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api){
+        refreshed=api->episodes().get_release_episodes(self->_release_id,self->_type_id,self->_source_id,anixart::Episode::Sort::FromLeast);
+        return NO;
+    } completion:^(BOOL failed){
+        if(!failed){self->_episodes=std::move(refreshed);[self->_table_view reloadData];}
+    }];
 }
 
 -(void)preSetup {
@@ -202,7 +216,10 @@
     NSInteger index = [index_path item];
     anixart::Episode::Ptr episode = _episodes[index];
     
-    [cell setName:TO_NSSTRING(episode->name)];
+    NSString* name=TO_NSSTRING(episode->name);
+    NSTimeInterval resume=[PlayerController savedPositionForReleaseID:_release_id sourceID:_source_id position:episode->position];
+    if(resume>2)name=[name stringByAppendingFormat:@"   ·   %02ld:%02ld",(long)resume/60,(long)resume%60];
+    [cell setName:name];
     [cell setWatchedStatus:episode->is_watched];
 
     return cell;
@@ -235,31 +252,18 @@
 
 -(void)tableView:(UITableView *)table_view didSelectRowAtIndexPath:(NSIndexPath *)index_path {
     NSInteger index = [index_path item];
-    EpisodeViewCell* cell = [table_view cellForRowAtIndexPath:index_path];
     [table_view deselectRowAtIndexPath:index_path animated:YES];
-    
-    anixart::Episode::Ptr episode = _episodes[index];
-    NSMutableArray<NSNumber*>* positions = [NSMutableArray arrayWithCapacity:_episodes.size()];
-    for (const auto& candidate : _episodes) {
+    if(index<0||index>=_episodes.size())return;
+    anixart::Episode::Ptr episode=_episodes[index];
+    NSMutableArray<NSNumber*>* positions=[NSMutableArray arrayWithCapacity:_episodes.size()];
+    NSMutableDictionary<NSNumber*,NSString*>* names=[NSMutableDictionary dictionary];
+    for(const auto& candidate:_episodes){
         [positions addObject:@(candidate->position)];
+        std::string name=candidate->name;names[@(candidate->position)]=TO_NSSTRING(name)?:@"";
     }
-    [[PlayerController sharedInstance] setEpisodePositions:positions];
-    [[PlayerController sharedInstance] playWithReleaseID:_release_id sourceID:_source_id position:episode->position autoShow:YES completion:^(BOOL errored){
-        if (errored) {
-            return;
-        }
-        /* pre set just for instant UI update. Then update to real state */
-        episode->is_watched = YES;
-        [cell setWatchedStatus:YES];
-        
-        [self->_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
-            api->episodes().add_watched_episode(self->_release_id, self->_source_id, episode->position);
-            return YES;
-        } withUICompletion:^{
-            episode->is_watched = YES;
-            [cell setWatchedStatus:YES];
-        }];
-    }];
+    PlayerController* player=[PlayerController sharedInstance];
+    [player setEpisodePositions:positions];[player setEpisodeNames:names];
+    [player playWithReleaseID:_release_id sourceID:_source_id position:episode->position autoShow:YES completion:nil];
 }
 
 -(void)cellDownloadButtonActionPressed:(NSIndexPath*)index_path {

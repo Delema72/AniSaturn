@@ -63,8 +63,9 @@
         [_episode_label.topAnchor constraintEqualToAnchor:_title_label.bottomAnchor constant:5],
         [_episode_label.leadingAnchor constraintEqualToAnchor:_title_label.leadingAnchor],
         
-        [_time_label.topAnchor constraintEqualToAnchor:_title_label.bottomAnchor constant:5],
-        [_time_label.leadingAnchor constraintEqualToAnchor:_episode_label.trailingAnchor constant:5],
+        [_episode_label.trailingAnchor constraintLessThanOrEqualToAnchor:self.layoutMarginsGuide.trailingAnchor],
+        [_time_label.topAnchor constraintEqualToAnchor:_episode_label.bottomAnchor constant:5],
+        [_time_label.leadingAnchor constraintEqualToAnchor:_title_label.leadingAnchor],
         [_time_label.trailingAnchor constraintLessThanOrEqualToAnchor:self.layoutMarginsGuide.trailingAnchor]
     ]];
 }
