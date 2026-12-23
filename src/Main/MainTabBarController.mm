@@ -23,6 +23,7 @@
 #import "ReleaseViewController.h"
 #import <QuartzCore/QuartzCore.h>
 #include <cmath>
+#include "AniGlassMenuGeometry.hpp"
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
 #import "AniDesign.h"
@@ -122,6 +123,8 @@
 @property(nonatomic,strong) AniGlassView* searchBackground;
 @property(nonatomic,strong) UIImageView* menuSnowmark;
 @property(nonatomic,strong) CAGradientLayer* frostEdge;
+@property(nonatomic,strong) UIView* glassAurora;
+@property(nonatomic,strong) CAGradientLayer* auroraLayer;
 @property(nonatomic) BOOL menuVisible;
 @property(nonatomic,strong) UIView* activePill;
 @property(nonatomic,strong) NSArray<AniMenuButton*>* menuButtons;
@@ -352,20 +355,18 @@
     [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:AniAnimationsEnabled() completion:nil];
 }
 -(UIColor*)pillTint {
-    return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* trait){
-        if(AniWinterEnabled())return trait.userInterfaceStyle==UIUserInterfaceStyleDark?
-          [UIColor colorWithRed:.28 green:.34 blue:.43 alpha:.96]:
-          [UIColor colorWithRed:.80 green:.87 blue:.96 alpha:.95];
-        return AniGlassSelectionColor();
-    }];
+    return AniGlassSelectionColor();
 }
 -(void)setupFloatingMenu {
     if(_floatingMenu)return;
     _floatingMenu=[AniFloatingMenuHost new];_floatingMenu.backgroundColor=UIColor.clearColor;
     _floatingMenu.accessibilityViewIsModal=NO;_floatingMenu.isAccessibilityElement=NO;
     // A real overlay anchored to the viewport, not a reskinned 49-point tabBar.
+    _glassAurora=[UIView new];_glassAurora.userInteractionEnabled=NO;_glassAurora.accessibilityElementsHidden=YES;
+    _auroraLayer=[CAGradientLayer layer];_auroraLayer.startPoint=CGPointMake(.12,0);_auroraLayer.endPoint=CGPointMake(.85,1);
+    [_glassAurora.layer addSublayer:_auroraLayer];[self.view addSubview:_glassAurora];
     [self.view addSubview:_floatingMenu];
-    _menuBackground=[[AniGlassView alloc] initWithInteractive:NO];
+    _menuBackground=[[AniGlassView alloc] initWithInteractive:YES];
     [_floatingMenu addSubview:_menuBackground];
     _activePill=[UIView new];_activePill.backgroundColor=[self pillTint];_activePill.layer.cornerCurve=kCACornerCurveContinuous;
     _activePill.userInteractionEnabled=NO;_activePill.isAccessibilityElement=NO;_activePill.clipsToBounds=YES;
@@ -382,7 +383,7 @@
     }
     _menuButtons=[buttons copy];
     _searchBackground=[[AniGlassView alloc] initWithInteractive:YES];
-    _searchBackground.clipsToBounds=YES;[_floatingMenu addSubview:_searchBackground];
+    [_floatingMenu addSubview:_searchBackground];
     _floatingSearch=[UIButton buttonWithType:UIButtonTypeSystem];
     [_floatingSearch setImage:[UIImage systemImageNamed:@"magnifyingglass" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     _floatingSearch.accessibilityLabel=@"Поиск";[_floatingSearch addTarget:self action:@selector(floatingSearchTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -412,6 +413,9 @@
     [self setupFloatingMenu];
     [_menuBackground refreshGlass];[_searchBackground refreshGlass];
     _activePill.backgroundColor=[self pillTint];_floatingSearch.tintColor=[AppColorProvider textColor];
+    BOOL dark=self.traitCollection.userInterfaceStyle!=UIUserInterfaceStyleLight;
+    _auroraLayer.colors=dark?@[(id)UIColor.clearColor.CGColor,(id)[UIColor colorWithRed:.38 green:.16 blue:.63 alpha:.23].CGColor,(id)[UIColor colorWithRed:.16 green:.07 blue:.29 alpha:.45].CGColor]:@[(id)UIColor.clearColor.CGColor,(id)[UIColor colorWithRed:.74 green:.50 blue:.93 alpha:.17].CGColor,(id)UIColor.clearColor.CGColor];
+    _auroraLayer.locations=@[@0,@.62,@1];
     self.tabBar.accessibilityElementsHidden=YES;self.tabBar.userInteractionEnabled=NO;self.tabBar.alpha=0;
     for(id nav in @[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,self.viewControllers[3]]){
         UINavigationBarAppearance* bar=[UINavigationBarAppearance new];
@@ -439,19 +443,21 @@
     UINavigationController* nav=(UINavigationController*)self.selectedViewController;
     BOOL visible=nav&&nav.topViewController&&(nav.viewControllers.count<=1||!nav.topViewController.hidesBottomBarWhenPushed);
     if(!visible){
-        _floatingMenu.hidden=YES;_menuVisible=NO;
+        _floatingMenu.hidden=YES;_glassAurora.hidden=YES;_menuVisible=NO;
         if(nav&&nav.additionalSafeAreaInsets.bottom>0){UIEdgeInsets i=nav.additionalSafeAreaInsets;i.bottom=0;nav.additionalSafeAreaInsets=i;}
         return;
     }
-    _floatingMenu.hidden=NO;_menuVisible=YES;self.tabBar.alpha=0;self.tabBar.userInteractionEnabled=NO;
+    _floatingMenu.hidden=NO;_glassAurora.hidden=AniReduceTransparency();_menuVisible=YES;self.tabBar.alpha=0;self.tabBar.userInteractionEnabled=NO;
     BOOL search=nav.viewControllers.count==1&&[nav.topViewController isKindOfClass:SearchViewController.class];
-    CGFloat available=MAX(0.0,w-safe.left-safe.right-28.0);
+    CGFloat available=MAX(0.0,w-safe.left-safe.right-20.0);
     CGFloat h=56.0;CGFloat gap=10.0,side=search?h:0.0;
     CGFloat total=MIN(available,search?426.0:344.0);
     CGFloat menuW=MAX(0.0,total-(search?side+gap:0));
-    CGFloat x=safe.left+14+MAX(0.0,(available-total)/2.0);
+    CGFloat x=safe.left+10+MAX(0.0,(available-total)/2.0);
     // Keep the curved glass islands genuinely floating above the home indicator.
-    _floatingMenu.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-8),w,h);
+    _floatingMenu.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-14),w,h);
+    _glassAurora.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-75),w,h+75+safe.bottom);
+    _auroraLayer.frame=_glassAurora.bounds;
     _menuBackground.frame=CGRectMake(x,0,menuW,h);_menuBackground.layer.cornerRadius=h/2.0;
     _searchBackground.frame=CGRectMake(x+menuW+gap,0,side,h);_searchBackground.layer.cornerRadius=h/2.0;_searchBackground.hidden=!search;
     _floatingSearch.frame=_searchBackground.contentView.bounds;_floatingSearch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
@@ -462,13 +468,15 @@
     // Native tab controller reserves the built-in bar. Add only the extra
     // vertical clearance of our taller capsule so the final list item is tappable.
     UIEdgeInsets extra=nav.additionalSafeAreaInsets;
-    CGFloat required=MAX(0.0, h+8-49.0);
+    CGFloat required=MAX(0.0, h+14-49.0);
     if(fabs(extra.bottom-required)>0.5){extra.bottom=required;nav.additionalSafeAreaInsets=extra;}
     NSInteger selected=(NSInteger)self.selectedIndex;if(selected<0||selected>3)selected=0;
     CGFloat inset=4,inner=MAX(0.0,menuW-2*inset),bh=h-2*inset;
-    BOOL compact=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.compact"]||inner<217;
-    CGFloat target=compact?inner/4.0:MIN(145.0,MAX(inner/4.0,inner-3*44.0));
-    CGFloat rest=(inner-target)/3.0;
+    // Keep the expanded selected caption visible even on narrow screens.
+    // The new explicit preference defaults to labeled selection instead of
+    // inheriting an old compact preset from earlier releases.
+    auto widths=ani_glass::widths(inner,[NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.compact.v2"]);
+    BOOL compact=!widths.showCaption;CGFloat target=widths.selected,rest=widths.idle;
     NSArray* normal=@[@"house",@"safari",@"bookmark",@"newspaper"];
     NSArray* filled=@[@"house.fill",@"safari.fill",@"bookmark.fill",@"newspaper.fill"];
     CGRect pill=CGRectZero;
@@ -497,14 +505,16 @@
             CGFloat start=expanded?MAX(6.0,(f.size.width-icon-6-labelW)/2.0):(f.size.width-icon)/2.0;
             button.glyph.frame=CGRectMake(start,(h-icon)/2.0,icon,icon);
             button.caption.frame=CGRectMake(start+icon+6,0,labelW,h);
-            button.caption.alpha=expanded?1:0;
+            button.caption.hidden=!expanded;button.caption.alpha=expanded?1:0;
+            if(expanded){button.caption.numberOfLines=1;button.caption.lineBreakMode=NSLineBreakByClipping;}
+            [button bringSubviewToFront:button.caption];
         }
     };
     BOOL doAnimate=animated&&_visualSelection>=0&&AniAnimationsEnabled();
     _visualSelection=selected;
-    if(doAnimate)[UIView animateWithDuration:.48 delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
+    if(doAnimate)[UIView animateWithDuration:.4 delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
     else if(!_activePill.layer.animationKeys.count)updates();
-    [self.view bringSubviewToFront:_floatingMenu];
+    [self.view bringSubviewToFront:_glassAurora];[self.view bringSubviewToFront:_floatingMenu];
 }
 -(void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];[self layoutFloatingMenuAnimated:NO];

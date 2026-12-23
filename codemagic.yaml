@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.7.0"
+        APP_VERSION: "2.7.1"
         BUNDLE_ID: "delta.cion.anisaturn"
     scripts:
       - name: Check Xcode and CMake
@@ -23,6 +23,8 @@ workflows:
           /tmp/anidelux-opening
           c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Releases tests/ani_cinema_geometry.cpp -o /tmp/anidelux-geometry
           /tmp/anidelux-geometry
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Misc tests/ani_glass_menu_geometry.cpp -o /tmp/anidelux-glass-menu
+          /tmp/anidelux-glass-menu
       - name: Configure CMake
         script: |
           set -euo pipefail
@@ -65,6 +67,10 @@ workflows:
           unzip -tq Anidelux.ipa
           unzip -Z1 Anidelux.ipa > ipa-manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniSaturn' ipa-manifest.txt
+      - name: Native Liquid Glass visual smoke test
+        script: |
+          python3 tests/render_glass_smoke.py
     artifacts:
       - Anidelux.ipa
       - build.log
+      - GlassSmoke.png

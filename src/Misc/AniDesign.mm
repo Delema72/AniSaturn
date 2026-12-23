@@ -17,38 +17,42 @@ BOOL AniReduceTransparency(void){
     return UIAccessibilityIsReduceTransparencyEnabled() || [NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.opaque"];
 }
 BOOL AniNativeGlassAvailable(void){
-    Class glass=NSClassFromString(@"UIGlassEffect");
-    return glass!=Nil&&[glass respondsToSelector:NSSelectorFromString(@"effectWithStyle:")];
+    if (@available(iOS 26.0,*)) return YES;
+    return NO;
+}
+static UIColor* AniBrandGlassTint(void) {
+    // The Anidelux icon uses a lilac -> rich violet palette.
+    return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){
+        return t.userInterfaceStyle==UIUserInterfaceStyleDark
+          ? [UIColor colorWithRed:.49 green:.27 blue:.78 alpha:.29]
+          : [UIColor colorWithRed:.65 green:.40 blue:.87 alpha:.19];
+    }];
 }
 static UIVisualEffect* AniMakeGlassEffect(BOOL interactive){
     if(AniReduceTransparency())return nil;
-    // Public iOS 26 selectors, checked at runtime for iOS 14/SDK 16 compatibility.
-    // Avoid a hard link to UIGlassEffect on older systems.
-    Class glass=NSClassFromString(@"UIGlassEffect");SEL make=NSSelectorFromString(@"effectWithStyle:");
-    if(glass&&[glass respondsToSelector:make]){
-        typedef id(*EffectFactory)(id,SEL,NSInteger);
-        id effect=((EffectFactory)objc_msgSend)((id)glass,make,0); // UIGlassEffectStyleRegular
-        SEL inter=NSSelectorFromString(@"setInteractive:");
-        if([effect respondsToSelector:inter]){
-            typedef void(*EffectInteractive)(id,SEL,BOOL);
-            ((EffectInteractive)objc_msgSend)(effect,inter,interactive);
-        }
-        if([effect isKindOfClass:UIVisualEffect.class])return effect;
+    if(@available(iOS 26.0,*)){
+        UIGlassEffect* glass=[UIGlassEffect effectWithStyle:UIGlassEffectStyleClear];
+        glass.tintColor=AniBrandGlassTint();
+        [glass setInteractive:interactive];
+        return glass;
     }
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
 }
 UIColor* AniGlassSelectionColor(void){
     return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){
-        if(t.userInterfaceStyle==UIUserInterfaceStyleDark)return [UIColor colorWithRed:.35 green:.31 blue:.41 alpha:1];
-        return [UIColor colorWithRed:.88 green:.84 blue:.95 alpha:1];
+        if(t.userInterfaceStyle==UIUserInterfaceStyleDark)return [UIColor colorWithRed:.54 green:.30 blue:.79 alpha:.66];
+        return [UIColor colorWithRed:.77 green:.59 blue:.94 alpha:.7];
     }];
 }
 void AniStyleCard(UIView* view,CGFloat radius){
     if(!view)return;
-    view.backgroundColor=[AppColorProvider foregroundColor1];
+    view.backgroundColor=[UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){
+        if(AniReduceTransparency())return [[AppColorProvider foregroundColor1] resolvedColorWithTraitCollection:t];
+        return t.userInterfaceStyle==UIUserInterfaceStyleDark?[UIColor colorWithRed:.15 green:.095 blue:.24 alpha:.82]:[UIColor colorWithRed:.96 green:.94 blue:1 alpha:.86];
+    }];
     view.layer.cornerRadius=radius;view.layer.cornerCurve=kCACornerCurveContinuous;
     view.layer.borderWidth=1.0/UIScreen.mainScreen.scale;
-    view.layer.borderColor=[UIColor colorWithWhite:.63 alpha:.19].CGColor;
+    view.layer.borderColor=[UIColor colorWithRed:.74 green:.57 blue:.91 alpha:.17].CGColor;
     view.clipsToBounds=YES;
 }
 @interface AniGlassView ()
@@ -58,7 +62,7 @@ void AniStyleCard(UIView* view,CGFloat radius){
 -(instancetype)initWithInteractive:(BOOL)interactive{
     self=[super initWithEffect:nil];if(!self)return nil;
     _aniInteractive=interactive;self.layer.cornerCurve=kCACornerCurveContinuous;
-    self.layer.borderWidth=1.0/UIScreen.mainScreen.scale;self.clipsToBounds=YES;
+    self.layer.borderWidth=0;self.clipsToBounds=NO;
     [self refreshGlass];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onGlassChanged:) name:@"AnideluxDesignChanged" object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onGlassChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
@@ -67,10 +71,13 @@ void AniStyleCard(UIView* view,CGFloat radius){
 -(void)onGlassChanged:(NSNotification*)notification{[self refreshGlass];}
 -(void)refreshGlass{
     BOOL opaque=AniReduceTransparency();self.effect=AniMakeGlassEffect(_aniInteractive);
-    Class glass=NSClassFromString(@"UIGlassEffect");
-    BOOL native=(!opaque)&&glass&&[self.effect isKindOfClass:glass];
-    self.contentView.backgroundColor=[[AppColorProvider foregroundColor1] colorWithAlphaComponent:opaque?1.0:(native?.16:.58)];
-    self.layer.borderColor=[UIColor colorWithWhite:.72 alpha:opaque?.21:.28].CGColor;
+    BOOL native=(!opaque)&&AniNativeGlassAvailable();
+    // Do not paint over the optical material: tint belongs to UIGlassEffect,
+    // not to its content view. Preserve native refraction and edge highlights.
+    self.backgroundColor=UIColor.clearColor;
+    self.contentView.backgroundColor=native?UIColor.clearColor:(opaque?[AppColorProvider foregroundColor1]:AniBrandGlassTint());
+    self.clipsToBounds=!native;self.layer.borderWidth=native?0:1.0/UIScreen.mainScreen.scale;
+    self.layer.borderColor=[UIColor colorWithRed:.84 green:.68 blue:1 alpha:opaque?.25:.45].CGColor;
 }
 -(void)traitCollectionDidChange:(UITraitCollection*)previous{
     [super traitCollectionDidChange:previous];

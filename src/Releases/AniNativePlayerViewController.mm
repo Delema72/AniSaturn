@@ -12,27 +12,21 @@
 +(Class)layerClass { return AVPlayerLayer.class; }
 @end
 
-static UIColor* tintViolet(void) { return [UIColor colorWithRed:0.83 green:0.88 blue:1.0 alpha:1.0]; }
+static UIColor* tintViolet(void) { return [UIColor colorWithRed:0.88 green:0.77 blue:1.0 alpha:1.0]; }
 static UIVisualEffect* cinemaGlass(BOOL interactive) {
-    if (!AniReduceTransparency()) {
-        Class cls=NSClassFromString(@"UIGlassEffect");
-        SEL factory=NSSelectorFromString(@"effectWithStyle:");
-        if(@available(iOS 26.0,*)) {
-            if(cls&&[cls respondsToSelector:factory]){
-                UIVisualEffect* effect=((UIVisualEffect*(*)(id,SEL,NSInteger))objc_msgSend)(cls,factory,0);
-                SEL interaction=NSSelectorFromString(@"setInteractive:");
-                if([effect respondsToSelector:interaction])((void(*)(id,SEL,BOOL))objc_msgSend)(effect,interaction,interactive);
-                if(effect)return effect;
-            }
-        }
-        return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+    if (AniReduceTransparency())return nil;
+    if(@available(iOS 26.0,*)){
+        UIGlassEffect* glass=[UIGlassEffect effectWithStyle:interactive?UIGlassEffectStyleClear:UIGlassEffectStyleRegular];
+        [glass setInteractive:interactive];
+        glass.tintColor=[UIColor colorWithRed:.52 green:.29 blue:.83 alpha:interactive?.22:.18];
+        return glass;
     }
-    return nil;
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
 }
 static void frost(UIVisualEffectView* view,CGFloat radius) {
     view.layer.cornerRadius=radius;view.layer.cornerCurve=kCACornerCurveContinuous;view.clipsToBounds=YES;
-    view.layer.borderWidth=.65;view.layer.borderColor=[UIColor colorWithWhite:1 alpha:.23].CGColor;
-    view.backgroundColor=AniReduceTransparency()?[UIColor colorWithWhite:.13 alpha:1]:UIColor.clearColor;view.contentView.backgroundColor=AniReduceTransparency()?UIColor.clearColor:[UIColor colorWithRed:.10 green:.13 blue:.20 alpha:.17];
+    view.layer.borderWidth=AniNativeGlassAvailable()&&!AniReduceTransparency()?0:.65;view.layer.borderColor=[UIColor colorWithRed:.9 green:.78 blue:1 alpha:.33].CGColor;
+    view.backgroundColor=AniReduceTransparency()?[UIColor colorWithWhite:.13 alpha:1]:UIColor.clearColor;view.contentView.backgroundColor=AniNativeGlassAvailable()||AniReduceTransparency()?UIColor.clearColor:[UIColor colorWithRed:.16 green:.08 blue:.27 alpha:.23];
 }
 static UIImage* cinemaThumb(void) {
     UIGraphicsImageRenderer* r=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(15,15)];
@@ -257,7 +251,7 @@ static NSString* formatTime(double seconds) {
     _fxButton=[self control:@"fx" symbol:@"sparkles.rectangle.stack" title:nil label:@"Апскейл" size:18 pill:NO];
     [_fxButton setImage:[UIImage systemImageNamed:@"square.on.square" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
     _comfortButton=[self control:@"comfort" symbol:@"moon" title:nil label:@"Комфорт" size:19 pill:NO];
-    UIButton* settings=[self control:@"settings" symbol:@"slider.horizontal.3" title:nil label:@"Настройки" size:20 pill:NO];settings.backgroundColor=[UIColor colorWithRed:.35 green:.41 blue:.58 alpha:.85];settings.layer.cornerRadius=22;
+    UIButton* settings=[self control:@"settings" symbol:@"slider.horizontal.3" title:nil label:@"Настройки" size:20 pill:NO];settings.backgroundColor=[UIColor colorWithRed:.50 green:.27 blue:.76 alpha:.655];settings.layer.cornerRadius=22;
     _dock=[[UIVisualEffectView alloc] initWithEffect:cinemaGlass(YES)];
     _dock.translatesAutoresizingMaskIntoConstraints=NO;frost(_dock,31);
     [_fxButton setTitle:@"FX" forState:UIControlStateNormal];_fxButton.titleLabel.font=[UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
@@ -498,7 +492,7 @@ static NSString* formatTime(double seconds) {
         for(NSUInteger j=i;j<MIN(titles.count,i+columns);j++){
             UIButton* button=[self optionRow:keys[j] title:titles[j]];button.contentHorizontalAlignment=UIControlContentHorizontalAlignmentCenter;
             button.contentEdgeInsets=UIEdgeInsetsMake(5,5,5,5);button.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];button.titleLabel.adjustsFontSizeToFitWidth=YES;button.titleLabel.minimumScaleFactor=.75;
-            if((NSInteger)j==selected){button.backgroundColor=[UIColor colorWithRed:.35 green:.41 blue:.58 alpha:.8];button.layer.borderWidth=.7;button.layer.borderColor=[tintViolet() colorWithAlphaComponent:.32].CGColor;}
+            if((NSInteger)j==selected){button.backgroundColor=[UIColor colorWithRed:.50 green:.27 blue:.76 alpha:.65];button.layer.borderWidth=.7;button.layer.borderColor=[tintViolet() colorWithAlphaComponent:.32].CGColor;}
             [row addArrangedSubview:button];
         }
         [_panelRows addArrangedSubview:row];
@@ -544,7 +538,7 @@ static NSString* formatTime(double seconds) {
         for(NSDictionary* item in _episodeChoices){
             NSString* title=item[@"title"]?:@"Серия";NSString* detail=item[@"detail"]?:@"";
             UIButton* row=[self optionRow:[@"episode:" stringByAppendingString:item[@"id"]?:@""] title:[NSString stringWithFormat:@"%@%@%@",title,detail.length?@"  ·  ":@"",detail]];
-            if([item[@"selected"] boolValue])row.backgroundColor=[UIColor colorWithRed:.35 green:.41 blue:.58 alpha:.8];
+            if([item[@"selected"] boolValue])row.backgroundColor=[UIColor colorWithRed:.50 green:.27 blue:.76 alpha:.65];
             [_panelRows addArrangedSubview:row];
         }
     }else if([kind isEqualToString:@"speed"]){

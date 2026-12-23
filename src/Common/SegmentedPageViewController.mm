@@ -123,8 +123,8 @@
     self.view.backgroundColor = [AppColorProvider backgroundColor];
     _segmented_control.backgroundColor=UIColor.clearColor;_segmented_control.selectedSegmentTintColor=AniGlassSelectionColor();
     [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider textSecondaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
-    [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider primaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
-    _segmented_control.layer.cornerRadius=23;_segmented_control.layer.cornerCurve=kCACornerCurveContinuous;_segmented_control.clipsToBounds=YES;
+    [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider textColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
+    _segments_scroll_view.backgroundColor=UIColor.clearColor;_segmented_control.layer.cornerRadius=23;_segmented_control.layer.cornerCurve=kCACornerCurveContinuous;_segmented_control.clipsToBounds=YES;
 }
 
 -(void)setDefaultPage:(UILongPressGestureRecognizer*)g {

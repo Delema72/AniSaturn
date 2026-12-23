@@ -15,7 +15,7 @@
 -(NSInteger)numberOfSectionsInTableView:(UITableView*)t{return 3;}
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return s==0?2:(s==1?4:3);}
 -(NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s{return @[@"Тема",@"Интерфейс",@"Особые эффекты"][s];}
--(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{if(s==2)return @"Зимнее оформление включается автоматически в праздничный период. Стекло становится непрозрачным при снижении прозрачности в приложении или настройках iOS.";return nil;}
+-(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{if(s==2)return @"Фирменное фиолетовое Liquid Glass. Зимнее оформление включается автоматически в праздничный период. Снижение прозрачности в приложении или iOS делает стекло непрозрачным.";return nil;}
 -(NSInteger)themeIndex{
  if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"])return 3;
  if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.power"])return 4;
@@ -30,7 +30,7 @@
  else if(i.section==0){c.detailTextLabel.text=[_settings getMainDisplayStyle]==app_settings::Appearance::DisplayStyle::Cards?@"Карточки":@"Список";c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
  else if(i.section==1&&(i.row==1||i.row==2)){NSArray* tabs=[self tabsForRow:i.row];NSString* key=i.row==1?@"ani.home.default":@"ani.bookmarks.default";NSInteger n=[NSUserDefaults.standardUserDefaults integerForKey:key];c.detailTextLabel.text=tabs[MAX(0,MIN(n,(NSInteger)tabs.count-1))];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
  else {
-    NSString* key=i.section==1?(i.row==0?@"ani.design.compact":@"ani.design.reduce"):(i.row==0?@"ani.design.winter":(i.row==1?@"ani.design.reduce":@"ani.design.opaque"));
+    NSString* key=i.section==1?(i.row==0?@"ani.design.compact.v2":@"ani.design.reduce"):(i.row==0?@"ani.design.winter":(i.row==1?@"ani.design.reduce":@"ani.design.opaque"));
     UISwitch* sw=[UISwitch new];sw.accessibilityIdentifier=key;sw.onTintColor=[AppColorProvider primaryColor];sw.on=[key isEqualToString:@"ani.design.winter"]?AniWinterEnabled():[NSUserDefaults.standardUserDefaults boolForKey:key];if(i.section==1&&i.row==3){sw.on=!sw.on;sw.tag=1;}[sw addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;c.selectionStyle=UITableViewCellSelectionStyleNone;
  }
  return c;
