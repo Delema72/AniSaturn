@@ -1,3 +1,3 @@
-#import <UIKit/UIKit.h>
-@interface AniScheduleViewController : UITableViewController
+#import "SegmentedPageViewController.h"
+@interface AniScheduleViewController : SegmentedPageViewController
 @end

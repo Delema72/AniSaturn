@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.8.2"
+        APP_VERSION: "2.8.3"
         BUNDLE_ID: "anidelux.tg"
     scripts:
       - name: Check Xcode and CMake
