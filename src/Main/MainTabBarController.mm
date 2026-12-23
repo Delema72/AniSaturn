@@ -27,6 +27,8 @@
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
 #import "AniDesign.h"
+#import "AniBrandLogo.h"
+#import "AniCommunityLinks.h"
 #import "LoadableView.h"
 #import "ProfileFriendsViewController.h"
 #import "SettingsProfileViewController.h"
@@ -88,8 +90,7 @@
 @end
 
 // Own the visuals and touch regions instead of trying to resize UIKit's
-// private tab-bar buttons. UIKit still owns child-controller lifecycle and
-// the system tab bar's safe-area reservation.
+// private tab-bar buttons. UIKit still owns child-controller lifecycle and selection.
 @interface AniFloatingMenuHost : UIView
 @end
 @implementation AniFloatingMenuHost
@@ -123,14 +124,11 @@
 @property(nonatomic,strong) AniGlassView* searchBackground;
 @property(nonatomic,strong) UIImageView* menuSnowmark;
 @property(nonatomic,strong) CAGradientLayer* frostEdge;
-@property(nonatomic,strong) UIView* glassAurora;
-@property(nonatomic,strong) CAGradientLayer* auroraLayer;
 @property(nonatomic) BOOL menuVisible;
 @property(nonatomic,strong) UIView* activePill;
 @property(nonatomic,strong) NSArray<AniMenuButton*>* menuButtons;
 @property(nonatomic,strong) UIButton* floatingSearch;
 @property(nonatomic) NSInteger visualSelection;
-@property(nonatomic,strong) NSMutableArray<LoadableImageView*>* avatars;
 @property(nonatomic, strong) LibanixartApi* api_proxy;
 @property(nonatomic, strong) AppDataController* app_data_controller;
 @property(nonatomic, retain) SearchViewController* main_search_view_controller;
@@ -263,7 +261,6 @@
     self.delegate=self;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDesignChanged:) name:@"AnideluxDesignChanged" object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDesignChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
-    [self loadAvatar];
 }
 
 -(void)setup {
@@ -315,25 +312,23 @@
     UINavigationController* feed=[[AniRootNavigationController alloc] initWithRootViewController:_feedSearch];
     feed.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Лента" image:[UIImage systemImageNamed:@"newspaper"] selectedImage:[UIImage systemImageNamed:@"newspaper.fill"]];
     _searchAction=[UIViewController new];_searchAction.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Поиск" image:[UIImage systemImageNamed:@"magnifyingglass.circle.fill"] tag:4];
-    _avatars=[NSMutableArray array];
     for(SearchViewController* root in @[_main_search_view_controller,_discover_search_view_controller,_bookmarks_search_view_controller,_feedSearch])[self configureHeader:root];
     [self setViewControllers:@[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,feed,_searchAction]];
     [self applyCompactMenu];
 }
 -(void)configureHeader:(SearchViewController*)root {
     root.rootBrand=@"Anidelux";
-    LoadableImageView* avatar=[LoadableImageView new];avatar.frame=CGRectMake(0,0,34,34);
-    avatar.image=[UIImage systemImageNamed:@"person.crop.circle.fill"];avatar.tintColor=[AppColorProvider primaryColor];avatar.backgroundColor=[AppColorProvider foregroundColor2];avatar.contentMode=UIViewContentModeScaleAspectFill;avatar.layer.cornerRadius=17;avatar.clipsToBounds=YES;avatar.userInteractionEnabled=YES;avatar.isAccessibilityElement=YES;avatar.accessibilityLabel=@"Мой профиль";avatar.accessibilityTraits=UIAccessibilityTraitButton;
+    UIImageView* avatar=[[UIImageView alloc] initWithImage:AniBrandLogo()];
+    if(!avatar.image)avatar.image=[UIImage systemImageNamed:@"person.crop.circle"];
+    avatar.frame=CGRectMake(0,0,34,34);avatar.tintColor=[AppColorProvider primaryColor];avatar.backgroundColor=[AppColorProvider foregroundColor2];avatar.contentMode=UIViewContentModeScaleAspectFill;avatar.layer.cornerRadius=17;avatar.clipsToBounds=YES;avatar.userInteractionEnabled=YES;avatar.isAccessibilityElement=YES;avatar.accessibilityLabel=@"Anidelux · Мой профиль";avatar.accessibilityTraits=UIAccessibilityTraitButton;
     [avatar addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openProfile)]];
     [avatar addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(profileMenu:)]];
-    [_avatars addObject:avatar];
-    root.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithCustomView:avatar],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"bell"] style:UIBarButtonItemStylePlain target:self action:@selector(openRequests)],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(onSettingsBarButtonPressed:)]];
+    UIBarButtonItem* telegram=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"paperplane"] style:UIBarButtonItemStylePlain target:self action:@selector(openCommunityChannel)];
+    telegram.accessibilityLabel=@"Официальный канал Anidelux в Telegram";
+    root.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithCustomView:avatar],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"bell"] style:UIBarButtonItemStylePlain target:self action:@selector(openRequests)],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(onSettingsBarButtonPressed:)],telegram];
     if(root==_main_search_view_controller||root==_discover_search_view_controller)root.navigationItem.leftBarButtonItem=root.right_bar_button;
 }
--(void)loadAvatar {
-    auto profileID=[_app_data_controller getMyProfileID];__block NSURL* url=nil;
-    [_api_proxy asyncCall:^BOOL(anixart::Api* api){auto profile=api->profiles().get_profile(profileID).first;if(profile)url=[NSURL URLWithString:TO_NSSTRING(profile->avatar_url)];return NO;} completion:^(BOOL failed){if(!failed&&url)for(LoadableImageView* v in self.avatars)[v tryLoadImageWithURL:url];}];
-}
+-(void)openCommunityChannel { AniOpenTelegramChannel(); }
 -(void)openProfile {
     _profile_search_view_controller=[[SearchViewController alloc] initWithContentViewController:[[ProfileViewController alloc] initWithMyProfile]];
     _profile_search_view_controller.data_source=self;_profile_search_view_controller.delegate=self;_profile_search_view_controller.search_bar_placeholder=@"Поиск пользователей";
@@ -362,9 +357,6 @@
     _floatingMenu=[AniFloatingMenuHost new];_floatingMenu.backgroundColor=UIColor.clearColor;
     _floatingMenu.accessibilityViewIsModal=NO;_floatingMenu.isAccessibilityElement=NO;
     // A real overlay anchored to the viewport, not a reskinned 49-point tabBar.
-    _glassAurora=[UIView new];_glassAurora.userInteractionEnabled=NO;_glassAurora.accessibilityElementsHidden=YES;
-    _auroraLayer=[CAGradientLayer layer];_auroraLayer.startPoint=CGPointMake(.12,0);_auroraLayer.endPoint=CGPointMake(.85,1);
-    [_glassAurora.layer addSublayer:_auroraLayer];[self.view addSubview:_glassAurora];
     [self.view addSubview:_floatingMenu];
     _menuBackground=[[AniGlassView alloc] initWithInteractive:YES];
     [_floatingMenu addSubview:_menuBackground];
@@ -398,7 +390,7 @@
 -(void)setupLayout {
     self.view.backgroundColor=[AppColorProvider backgroundColor];
     // All five system tab-bar items are invisible under the app-owned menu.
-    // They remain to keep native safe-area, push/pop and controller selection.
+    // The controller remains for native navigation; its bar must not reserve a strip.
     self.tabBar.tintColor=UIColor.clearColor;self.tabBar.unselectedItemTintColor=UIColor.clearColor;
     UITabBarAppearance* appearance=[UITabBarAppearance new];[appearance configureWithTransparentBackground];
     appearance.backgroundColor=UIColor.clearColor;appearance.shadowColor=UIColor.clearColor;appearance.selectionIndicatorTintColor=UIColor.clearColor;
@@ -409,13 +401,10 @@
         item.selected.titleTextAttributes=@{NSForegroundColorAttributeName:UIColor.clearColor};
     }
     self.tabBar.standardAppearance=appearance;if(@available(iOS 15.0,*))self.tabBar.scrollEdgeAppearance=appearance;
-    self.tabBar.backgroundColor=UIColor.clearColor;
+    self.tabBar.backgroundColor=UIColor.clearColor;self.tabBar.translucent=YES;
     [self setupFloatingMenu];
     [_menuBackground refreshGlass];[_searchBackground refreshGlass];
     _activePill.backgroundColor=[self pillTint];_floatingSearch.tintColor=[AppColorProvider textColor];
-    BOOL dark=self.traitCollection.userInterfaceStyle!=UIUserInterfaceStyleLight;
-    _auroraLayer.colors=dark?@[(id)UIColor.clearColor.CGColor,(id)[UIColor colorWithRed:.38 green:.16 blue:.63 alpha:.23].CGColor,(id)[UIColor colorWithRed:.16 green:.07 blue:.29 alpha:.45].CGColor]:@[(id)UIColor.clearColor.CGColor,(id)[UIColor colorWithRed:.74 green:.50 blue:.93 alpha:.17].CGColor,(id)UIColor.clearColor.CGColor];
-    _auroraLayer.locations=@[@0,@.62,@1];
     self.tabBar.accessibilityElementsHidden=YES;self.tabBar.userInteractionEnabled=NO;self.tabBar.alpha=0;
     for(id nav in @[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,self.viewControllers[3]]){
         UINavigationBarAppearance* bar=[UINavigationBarAppearance new];
@@ -435,19 +424,30 @@
         navbar.tintColor=[AppColorProvider primaryColor];
     }
 }
+-(void)hideSystemTabBar {
+    // Alpha zero alone leaves UIKit's content layout guide shortened by the
+    // system bar. Hide it at the controller level so cards can draw to the edge.
+    if(@available(iOS 18.0,*)){
+        if(!self.isTabBarHidden)[self setTabBarHidden:YES animated:NO];
+    }else{
+        self.tabBar.hidden=YES;
+    }
+    self.tabBar.alpha=0;self.tabBar.userInteractionEnabled=NO;
+}
 -(void)layoutFloatingMenuAnimated:(BOOL)animated {
     if(!_floatingMenu||!_menuButtons.count)return;
+    [self hideSystemTabBar];
     CGRect bounds=self.view.bounds;UIEdgeInsets safe=self.view.safeAreaInsets;
     if(self.view.window)safe.bottom=self.view.window.safeAreaInsets.bottom;
     CGFloat w=CGRectGetWidth(bounds),height=CGRectGetHeight(bounds);if(w<1||height<1)return;
     UINavigationController* nav=(UINavigationController*)self.selectedViewController;
     BOOL visible=nav&&nav.topViewController&&(nav.viewControllers.count<=1||!nav.topViewController.hidesBottomBarWhenPushed);
     if(!visible){
-        _floatingMenu.hidden=YES;_glassAurora.hidden=YES;_menuVisible=NO;
+        _floatingMenu.hidden=YES;_menuVisible=NO;
         if(nav&&nav.additionalSafeAreaInsets.bottom>0){UIEdgeInsets i=nav.additionalSafeAreaInsets;i.bottom=0;nav.additionalSafeAreaInsets=i;}
         return;
     }
-    _floatingMenu.hidden=NO;_glassAurora.hidden=AniReduceTransparency();_menuVisible=YES;self.tabBar.alpha=0;self.tabBar.userInteractionEnabled=NO;
+    _floatingMenu.hidden=NO;_menuVisible=YES;
     BOOL search=nav.viewControllers.count==1&&[nav.topViewController isKindOfClass:SearchViewController.class];
     CGFloat available=MAX(0.0,w-safe.left-safe.right-20.0);
     CGFloat h=56.0;CGFloat gap=10.0,side=search?h:0.0;
@@ -456,8 +456,6 @@
     CGFloat x=safe.left+10+MAX(0.0,(available-total)/2.0);
     // Keep the curved glass islands genuinely floating above the home indicator.
     _floatingMenu.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-14),w,h);
-    _glassAurora.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-75),w,h+75+safe.bottom);
-    _auroraLayer.frame=_glassAurora.bounds;
     _menuBackground.frame=CGRectMake(x,0,menuW,h);_menuBackground.layer.cornerRadius=h/2.0;
     _searchBackground.frame=CGRectMake(x+menuW+gap,0,side,h);_searchBackground.layer.cornerRadius=h/2.0;_searchBackground.hidden=!search;
     _floatingSearch.frame=_searchBackground.contentView.bounds;_floatingSearch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
@@ -465,10 +463,11 @@
     _menuSnowmark.frame=CGRectMake(menuW-13,1,11,11);
     [_menuBackground.contentView bringSubviewToFront:_menuSnowmark];
     _floatingMenu.accessibilityElements=search?[_menuButtons arrayByAddingObject:_floatingSearch]:_menuButtons;
-    // Native tab controller reserves the built-in bar. Add only the extra
-    // vertical clearance of our taller capsule so the final list item is tappable.
+    // Reserve scroll content/indicator clearance, not a shortened viewport.
+    // On older UIKit, account for any residual safe-area reservation rather
+    // than doubling it. Native iOS 18+ normally reserves only the system inset.
     UIEdgeInsets extra=nav.additionalSafeAreaInsets;
-    CGFloat required=MAX(0.0, h+14-49.0);
+    CGFloat required=ani_glass::additionalBottomInset(safe.bottom,nav.view.safeAreaInsets.bottom,extra.bottom,h);
     if(fabs(extra.bottom-required)>0.5){extra.bottom=required;nav.additionalSafeAreaInsets=extra;}
     NSInteger selected=(NSInteger)self.selectedIndex;if(selected<0||selected>3)selected=0;
     CGFloat inset=4,inner=MAX(0.0,menuW-2*inset),bh=h-2*inset;
@@ -514,7 +513,7 @@
     _visualSelection=selected;
     if(doAnimate)[UIView animateWithDuration:.4 delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
     else if(!_activePill.layer.animationKeys.count)updates();
-    [self.view bringSubviewToFront:_glassAurora];[self.view bringSubviewToFront:_floatingMenu];
+    [self.view bringSubviewToFront:_floatingMenu];
 }
 -(void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];[self layoutFloatingMenuAnimated:NO];

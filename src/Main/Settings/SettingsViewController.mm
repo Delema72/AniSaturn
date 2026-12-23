@@ -10,6 +10,7 @@
 #import "LibanixartApi.h"
 #import "AppColor.h"
 #import "AniDesign.h"
+#import "AniCommunityLinks.h"
 #import "StringCvt.h"
 #import "SettingsProfileViewController.h"
 #import "CustomTableViewCells.h"
@@ -82,7 +83,7 @@
         case 2:
             return 1;
         case 3:
-            return 2;
+            return 3;
     }
     return 0;
 }
@@ -180,6 +181,13 @@
             [cell setImage:[UIImage systemImageNamed:@"shield.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
+        if(row==2){
+            TransitionTableViewCell* cell=[table_view dequeueReusableCellWithIdentifier:[TransitionTableViewCell getIdentifier]];
+            [cell setName:@"Канал Anidelux в Telegram"];
+            [cell setContent:@"@anidelux"];
+            [cell setImage:[UIImage systemImageNamed:@"paperplane.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
+            return cell;
+        }
     }
     
     // should never reach here
@@ -210,6 +218,7 @@
         }
     }
     if(section==3){
+        if(row==2){AniOpenTelegramChannel();return;}
         NSURL* url=[NSURL URLWithString:row==0?@"https://anixart-app.com/faq":@"https://anixart-app.com/rules"];
         [self presentViewController:[[SFSafariViewController alloc] initWithURL:url] animated:YES completion:nil];
     }

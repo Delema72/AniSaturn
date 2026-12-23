@@ -24,8 +24,8 @@ static UIColor* AniBrandGlassTint(void) {
     // The Anidelux icon uses a lilac -> rich violet palette.
     return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){
         return t.userInterfaceStyle==UIUserInterfaceStyleDark
-          ? [UIColor colorWithRed:.49 green:.27 blue:.78 alpha:.29]
-          : [UIColor colorWithRed:.65 green:.40 blue:.87 alpha:.19];
+          ? [UIColor colorWithRed:.49 green:.27 blue:.78 alpha:.12]
+          : [UIColor colorWithRed:.65 green:.40 blue:.87 alpha:.09];
     }];
 }
 static UIVisualEffect* AniMakeGlassEffect(BOOL interactive){
@@ -40,8 +40,8 @@ static UIVisualEffect* AniMakeGlassEffect(BOOL interactive){
 }
 UIColor* AniGlassSelectionColor(void){
     return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){
-        if(t.userInterfaceStyle==UIUserInterfaceStyleDark)return [UIColor colorWithRed:.54 green:.30 blue:.79 alpha:.66];
-        return [UIColor colorWithRed:.77 green:.59 blue:.94 alpha:.7];
+        if(t.userInterfaceStyle==UIUserInterfaceStyleDark)return [UIColor colorWithRed:.54 green:.30 blue:.79 alpha:.43];
+        return [UIColor colorWithRed:.77 green:.59 blue:.94 alpha:.49];
     }];
 }
 void AniStyleCard(UIView* view,CGFloat radius){

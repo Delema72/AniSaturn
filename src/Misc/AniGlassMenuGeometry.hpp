@@ -1,6 +1,12 @@
 #pragma once
 #include <algorithm>
 namespace ani_glass {
+// Only extra clearance is reserved; the scroll view continues behind the
+// overlay. Handles existing native safe-area reservation (legacy iOS).
+inline double additionalBottomInset(double windowInset,double currentSafeInset,double previousExtra,double overlayHeight=56.0,double gap=14.0,double breathingRoom=8.0) {
+    const double base=std::max(0.0,currentSafeInset-previousExtra);
+    return std::max(0.0,windowInset+overlayHeight+gap+breathingRoom-base);
+}
 struct MenuWidths { double selected, idle; bool showCaption; };
 inline MenuWidths widths(double inner,bool compact) {
     inner=std::max(0.0,inner);

@@ -11,6 +11,8 @@
 #import "StringCvt.h"
 #import "TimeCvt.h"
 #import "PlayerViewController.h"
+#import "AppColor.h"
+#include <cmath>
 
 @interface ReleasesHistoryTableViewController ()
 @property(nonatomic) BOOL followsServerHistory;
@@ -37,10 +39,18 @@
 }
 -(void)tableViewDidLoad {
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(historyChanged:) name:AniHistoryDidChangeNotification object:nil];
+    self.tableView.backgroundColor=[AppColorProvider backgroundColor];
+    self.tableView.separatorStyle=UITableViewCellSeparatorStyleNone;
+    self.tableView.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentAlways;
+    self.tableView.automaticallyAdjustsScrollIndicatorInsets=YES;
     [self.tableView registerClass:ReleaseHistoryTableViewCell.class forCellReuseIdentifier:[ReleaseHistoryTableViewCell getIdentifier]];
 }
 -(CGFloat)tableView:(UITableView *)table_view heightForRowAtIndexPath:(NSIndexPath *)index_path {
-    return 120;
+    // Scale for large accessibility text without collapsing the poster or date.
+    CGFloat title=[UIFont preferredFontForTextStyle:UIFontTextStyleHeadline].lineHeight;
+    CGFloat episode=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].lineHeight;
+    CGFloat time=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1].lineHeight;
+    return MAX(116,std::ceil(2*title+episode+time+32));
 }
 -(UITableViewCell *)tableView:(UITableView *)table_view cellForRowAtIndexPath:(NSIndexPath *)index_path withRelease:(anixart::Release::Ptr)release {
     ReleaseHistoryTableViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[ReleaseHistoryTableViewCell getIdentifier] forIndexPath:index_path];

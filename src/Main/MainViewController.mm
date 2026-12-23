@@ -7,6 +7,7 @@
 
 #import <Foundation/Foundation.h>
 #import "MainViewController.h"
+#import "AniHomeCategories.h"
 #import "AppColor.h"
 #import "AniContinueBanner.h"
 #import "LibanixartApi.h"
@@ -44,8 +45,10 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
 
 -(void)setup {
     _page_view_controler = [SegmentedPageViewController new];
-    _page_view_controler.defaultSelectionKey=@"ani.home.default";
+    _page_view_controler.floatingCategories=YES;
+    _page_view_controler.defaultSelectionKey=AniHomeSelectionKey();
     [_page_view_controler setPageViewControllers:@[
+       [[ReleasesViewController alloc] initWithPages:_api_proxy.api->search().recomendations(0)],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, std::nullopt, std::nullopt)],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, anixart::Release::Status::Ongoing, std::nullopt)],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, anixart::Release::Status::Upcoming, std::nullopt)],
@@ -54,6 +57,7 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, std::nullopt, anixart::Release::Category::Ova)]
    ]];
     [_page_view_controler setSegmentTitles:@[
+        NSLocalizedString(@"app.discover.recomended", @""),
         NSLocalizedString(@"app.pages.releases.actual", ""),
         NSLocalizedString(@"app.pages.releases.ongoing", ""),
         NSLocalizedString(@"app.pages.releases.upcoming", ""),
@@ -74,11 +78,17 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
         [_page_view_controler.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_page_view_controler.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_page_view_controler.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_page_view_controler.view.bottomAnchor constraintEqualToAnchor:_continueBanner.topAnchor],
+        [_page_view_controler.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_continueBanner.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
         [_continueBanner.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
         [_continueBanner.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
     ]];
+    [_page_view_controler didMoveToParentViewController:self];
+}
+
+-(void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    _page_view_controler.obscuredBottomHeight=_continueBanner.hidden?0:CGRectGetHeight(_continueBanner.bounds)+8;
 }
 
 -(void)setupLayout {

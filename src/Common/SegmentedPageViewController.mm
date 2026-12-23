@@ -81,11 +81,11 @@
     }
     [self addChildViewController:_page_view_controller];
     
+    [self.view addSubview:_page_view_controller.view];
     _segmentGlass=[[AniGlassView alloc] initWithInteractive:NO];_segmentGlass.userInteractionEnabled=NO;_segmentGlass.layer.cornerRadius=23;
     _segmentGlass.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:_segmentGlass];
     [self.view addSubview:_segments_scroll_view];
     [_segments_scroll_view addSubview:_segmented_control];
-    [self.view addSubview:_page_view_controller.view];
 
     _segments_scroll_view.translatesAutoresizingMaskIntoConstraints = NO;
     _segmented_control.translatesAutoresizingMaskIntoConstraints = NO;
@@ -106,25 +106,63 @@
         [_segmented_control.widthAnchor constraintGreaterThanOrEqualToAnchor:_segments_scroll_view.frameLayoutGuide.widthAnchor],
         [_segmented_control.heightAnchor constraintEqualToAnchor:_segments_scroll_view.heightAnchor],
         
-        [_page_view_controller.view.topAnchor constraintEqualToAnchor:_segments_scroll_view.bottomAnchor constant:8],
-        [_page_view_controller.view.topAnchor constraintGreaterThanOrEqualToAnchor:self.view.topAnchor],
+        (_floatingCategories?[_page_view_controller.view.topAnchor constraintEqualToAnchor:self.view.topAnchor]:[_page_view_controller.view.topAnchor constraintEqualToAnchor:_segments_scroll_view.bottomAnchor constant:8]),
         [_page_view_controller.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_page_view_controller.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_page_view_controller.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
     ]];
     
     [_page_view_controller didMoveToParentViewController:self];
+    // Page controller's internal horizontal pager must keep its full frame;
+    // individual vertical table/collection views inherit the added safe area.
+    if(_floatingCategories){
+        for(UIView* v in _page_view_controller.view.subviews)
+            if([v isKindOfClass:UIScrollView.class])
+                ((UIScrollView*)v).contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+        [self updateOverlayInsets];
+    }
     
     _page_pan_gesture_recognizer = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPageViewControllerPanGesture:)];
     _page_pan_gesture_recognizer.delegate = self;
     [_page_view_controller.view addGestureRecognizer:_page_pan_gesture_recognizer];
+}
+-(void)updateOverlayInsets {
+    if(!_floatingCategories||!_page_view_controller)return;
+    UIEdgeInsets i=_page_view_controller.additionalSafeAreaInsets;
+    // Keep the first item just below the 46 pt pill. Content then scrolls
+    // freely behind it, including on both sides during horizontal paging.
+    i.top=54;i.bottom=MAX(0,_obscuredBottomHeight);
+    if(!UIEdgeInsetsEqualToEdgeInsets(i,_page_view_controller.additionalSafeAreaInsets))
+        _page_view_controller.additionalSafeAreaInsets=i;
+}
+-(void)setObscuredBottomHeight:(CGFloat)height {
+    if(ABS(_obscuredBottomHeight-height)<.5)return;
+    _obscuredBottomHeight=height;[self updateOverlayInsets];
+}
+-(void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];[self updateOverlayInsets];
 }
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
     _segmented_control.backgroundColor=UIColor.clearColor;_segmented_control.selectedSegmentTintColor=AniGlassSelectionColor();
     [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider textSecondaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
     [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider textColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
-    _segments_scroll_view.backgroundColor=UIColor.clearColor;_segmented_control.layer.cornerRadius=23;_segmented_control.layer.cornerCurve=kCACornerCurveContinuous;_segmented_control.clipsToBounds=YES;
+    _segments_scroll_view.backgroundColor=UIColor.clearColor;
+    if(_floatingCategories&&!AniReduceTransparency()){
+        // Remove the stock opaque segmented-control track. The only track
+        // background is our optical glass, which samples scrolling cards.
+        UIImage* clear=[[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1,1)] imageWithActions:^(UIGraphicsImageRendererContext* c){}];
+        UIImage* selected=[[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(48,46)] imageWithActions:^(UIGraphicsImageRendererContext* c){
+            [AniGlassSelectionColor() setFill];[[UIBezierPath bezierPathWithRoundedRect:CGRectMake(2,2,44,42) cornerRadius:21] fill];
+        }];
+        selected=[selected resizableImageWithCapInsets:UIEdgeInsetsMake(22,23,22,23) resizingMode:UIImageResizingModeStretch];
+        [_segmented_control setBackgroundImage:clear forState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+        [_segmented_control setBackgroundImage:selected forState:UIControlStateSelected barMetrics:UIBarMetricsDefault];
+        [_segmented_control setDividerImage:clear forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+        [_segmented_control setDividerImage:clear forLeftSegmentState:UIControlStateSelected rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+        [_segmented_control setDividerImage:clear forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateSelected barMetrics:UIBarMetricsDefault];
+    }
+    _segmented_control.layer.cornerRadius=23;_segmented_control.layer.cornerCurve=kCACornerCurveContinuous;_segmented_control.clipsToBounds=YES;
 }
 
 -(void)setDefaultPage:(UILongPressGestureRecognizer*)g {

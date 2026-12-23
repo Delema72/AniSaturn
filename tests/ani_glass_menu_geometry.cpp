@@ -11,6 +11,20 @@ int main() {
         assert(w.idle>=42.99);
         if(width>=375)assert(w.selected>=100);
     }
+    for(double system:{0.,21.,34.}) {
+        // Hidden iOS 18+ system bar: only home indicator remains.
+        const auto extra=ani_glass::additionalBottomInset(system,system,0.);
+        assert(extra==78.);
+        // Re-running layout after the system inset settles is idempotent.
+        assert(ani_glass::additionalBottomInset(system,system+extra,extra)==extra);
+        // Legacy bar may still reserve 49 points. Avoid double reservations.
+        const auto legacy=ani_glass::additionalBottomInset(system,system+49.,0.);
+        assert(legacy==29.);
+        assert(ani_glass::additionalBottomInset(system,system+49.+legacy,legacy)==legacy);
+        const double screen=852.,barTop=screen-system-56.-14.;
+        const double contentEnd=screen-system-extra;
+        assert(contentEnd<=barTop-8.);
+    }
     auto compact=ani_glass::widths(300,true);
     assert(!compact.showCaption&&compact.selected==compact.idle);
 }

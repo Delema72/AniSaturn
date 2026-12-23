@@ -306,6 +306,11 @@
 }
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
+    _collection_view.backgroundColor=UIColor.clearColor;
+    if(_axis==UICollectionViewScrollDirectionVertical){
+        _collection_view.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentAlways;
+        _collection_view.automaticallyAdjustsScrollIndicatorInsets=YES;
+    }
 }
 
 -(void)setHeaderView:(UIView*)header_view {

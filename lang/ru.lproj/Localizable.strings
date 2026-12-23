@@ -80,7 +80,7 @@
 "app.discover.random" = "Случайное";
 "app.release_search.ep_count.text" = "Кол-во эп";
 
-"app.discover.recomended" = "Рекомендовано";
+"app.discover.recomended" = "Рекомендации";
 "app.discover.discussing" = "Обсуждаемое";
 "app.discover.watching" = "Смотрят";
 "app.discover.week_collections" = "Коллекции недели";

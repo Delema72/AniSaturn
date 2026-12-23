@@ -10,6 +10,7 @@
 #import "SettingsProfileViewController.h"
 #import "AppColor.h"
 #import "AniDesign.h"
+#import "AniCommunityLinks.h"
 #import "LoadableView.h"
 #import "LibanixartApi.h"
 #import "AppDataController.h"
@@ -921,6 +922,13 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [_content_stack_view addArrangedSubview:_roles_view];
     [_content_stack_view addArrangedSubview:_status_label];
     [_content_stack_view addArrangedSubview:_stats_view];
+    if(_is_my_profile){
+        UIButton* telegram=AniTelegramChannelButton();
+        telegram.translatesAutoresizingMaskIntoConstraints=NO;
+        [_content_stack_view addArrangedSubview:telegram];
+        [optional_constraints addObject:[telegram.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor]];
+        [optional_constraints addObject:[telegram.heightAnchor constraintGreaterThanOrEqualToConstant:44]];
+    }
     if(_actions_view)[_content_stack_view addArrangedSubview:_actions_view];
     [_content_stack_view addArrangedSubview:_named_sections_view];
     [_named_sections_view addRelativeNamedSection:_lists_section_view];

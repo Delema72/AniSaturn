@@ -13,6 +13,8 @@
 #import "StringCvt.h"
 #import "AppColor.h"
 #import "AniDesign.h"
+#import "AniCommunityLinks.h"
+#import "ReleasesViewController.h"
 #import "LoadableView.h"
 #import "FilterViewController.h"
 #import "CollectionsCollectionViewController.h"
@@ -102,7 +104,7 @@
 @property(nonatomic, retain) NamedSectionView* collections_section_view;
 @property(nonatomic, retain) CommentsTableViewController* comments_view_controller;
 @property(nonatomic, retain) NamedSectionView* comments_section_view;
-
+-(void)showRecommendations;
 @end
 
 @implementation DiscoverInterestingViewCell
@@ -471,7 +473,7 @@
     
     _content_stack_view = [UIStackView new];
     _content_stack_view.axis = UILayoutConstraintAxisVertical;
-    _content_stack_view.distribution = UIStackViewDistributionEqualSpacing;
+    _content_stack_view.distribution = UIStackViewDistributionFill;
     _content_stack_view.alignment = UIStackViewAlignmentCenter;
     _content_stack_view.spacing = 16;_content_stack_view.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(9,12,22,12);
     _content_stack_view.layoutMarginsRelativeArrangement=YES;
@@ -488,6 +490,9 @@
     
     _recomended_section_view = [[NamedSectionView alloc] initWithName:NSLocalizedString(@"app.discover.recomended", "") view:_recomended_view_controller.view];
     _recomended_section_view.layoutMargins = UIEdgeInsetsMake(14, 0, 14, 0);AniStyleCard(_recomended_section_view,25);
+    [_recomended_section_view setShowAllButtonEnabled:YES];
+    __weak DiscoverViewController* weakSelf=self;
+    [_recomended_section_view setShowAllHandler:^{[weakSelf showRecommendations];}];
     
     _discussing_view_controller = [[ReleasesCollectionViewController alloc] initWithAxis:UICollectionViewScrollDirectionHorizontal];
     _discussing_view_controller.is_container_view_controller = YES;
@@ -521,9 +526,12 @@
 
     [self.view addSubview:_scroll_view];
     [_scroll_view addSubview:_content_stack_view];
+    [_content_stack_view addArrangedSubview:_recomended_section_view];
+    UIButton* telegram=AniTelegramChannelButton();
+    telegram.translatesAutoresizingMaskIntoConstraints=NO;
+    [_content_stack_view addArrangedSubview:telegram];
     [_content_stack_view addArrangedSubview:_interesting_view];
     [_content_stack_view addArrangedSubview:_options_view];
-    [_content_stack_view addArrangedSubview:_recomended_section_view];
     [_content_stack_view addArrangedSubview:_discussing_section_view];
     [_content_stack_view addArrangedSubview:_watching_section_view];
     [_content_stack_view addArrangedSubview:_collections_section_view];
@@ -555,6 +563,8 @@
         [_options_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_recomended_section_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_recomended_section_view.heightAnchor constraintEqualToConstant:290],
+        [telegram.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [telegram.heightAnchor constraintGreaterThanOrEqualToConstant:44],
         [_discussing_section_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_discussing_section_view.heightAnchor constraintEqualToConstant:290],
         [_watching_section_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
@@ -564,6 +574,17 @@
         [_comments_section_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_comments_section_view.heightAnchor constraintGreaterThanOrEqualToConstant:200],
     ]];
+    [_recomended_view_controller didMoveToParentViewController:self];
+    [_discussing_view_controller didMoveToParentViewController:self];
+    [_watching_view_controller didMoveToParentViewController:self];
+    [_collections_view_controller didMoveToParentViewController:self];
+    [_comments_view_controller didMoveToParentViewController:self];
+}
+
+-(void)showRecommendations {
+    ReleasesViewController* vc=[[ReleasesViewController alloc] initWithPages:_api_proxy.api->search().recomendations(0)];
+    vc.title=NSLocalizedString(@"app.discover.recomended", @"");
+    [self.navigationController pushViewController:vc animated:YES];
 }
 
 -(void)refresh {

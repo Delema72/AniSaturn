@@ -67,6 +67,7 @@
 
 -(void)setup {
     _page_view_controller = [SegmentedPageViewController new];
+    _page_view_controller.floatingCategories=_is_my_profile;
     if(_is_my_profile){[NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.bookmarks.default":@2}];_page_view_controller.defaultSelectionKey=@"ani.bookmarks.default";}
     [_page_view_controller setPageViewControllers:[self getProfileListsViewControllers]];
     [_page_view_controller setSegmentTitles:[self getProfileListsNames]];
@@ -80,14 +81,19 @@
         [_page_view_controller.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_page_view_controller.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_page_view_controller.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_page_view_controller.view.bottomAnchor constraintEqualToAnchor:(_is_my_profile?_continueBanner.topAnchor:self.view.safeAreaLayoutGuide.bottomAnchor)]
+        [_page_view_controller.view.bottomAnchor constraintEqualToAnchor:(_is_my_profile?self.view.bottomAnchor:self.view.safeAreaLayoutGuide.bottomAnchor)]
     ]];
     if(_is_my_profile)[NSLayoutConstraint activateConstraints:@[
         [_continueBanner.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
         [_continueBanner.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
         [_continueBanner.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
     ]];
-   
+    [_page_view_controller didMoveToParentViewController:self];
+}
+
+-(void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if(_is_my_profile)_page_view_controller.obscuredBottomHeight=_continueBanner.hidden?0:CGRectGetHeight(_continueBanner.bounds)+8;
 }
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];

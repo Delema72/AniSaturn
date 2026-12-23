@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.7.1"
+        APP_VERSION: "2.7.2"
         BUNDLE_ID: "delta.cion.anisaturn"
     scripts:
       - name: Check Xcode and CMake
@@ -67,13 +67,9 @@ workflows:
           unzip -tq Anidelux.ipa
           unzip -Z1 Anidelux.ipa > ipa-manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniSaturn' ipa-manifest.txt
-      - name: Native Liquid Glass visual smoke test
-        script: |
-          python3 tests/render_glass_smoke.py
     artifacts:
       - Anidelux.ipa
       - build.log
-      - GlassSmoke.png
   glass-visual-check:
     name: Anidelux Liquid Glass visual check
     instance_type: mac_mini_m2

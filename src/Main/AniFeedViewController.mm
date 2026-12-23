@@ -2,6 +2,7 @@
 #import "LibanixartApi.h"
 #import "StringCvt.h"
 #import "AppColor.h"
+#import "AniCommunityLinks.h"
 #include <boost/variant/get.hpp>
 
 static NSString* plain(NSString* s) {
@@ -67,6 +68,17 @@ static NSString* channelTitle(const anixart::Article::Ptr& a){return a&&a->chann
 -(instancetype)init{return [super initWithStyle:UITableViewStyleInsetGrouped];}
 -(void)viewDidLoad{
     [super viewDidLoad];self.title=@"Лента";self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.separatorColor=[[AppColorProvider textShyColor] colorWithAlphaComponent:.15];self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=140;
+    UIView* header=[[UIView alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,60)];
+    UIButton* telegram=AniTelegramChannelButton();
+    telegram.translatesAutoresizingMaskIntoConstraints=NO;
+    [header addSubview:telegram];
+    [NSLayoutConstraint activateConstraints:@[
+        [telegram.leadingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.leadingAnchor],
+        [telegram.trailingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.trailingAnchor],
+        [telegram.topAnchor constraintEqualToAnchor:header.topAnchor constant:8],
+        [telegram.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8]
+    ]];
+    self.tableView.tableHeaderView=header;
     self.refreshControl=[UIRefreshControl new];[self.refreshControl addTarget:self action:@selector(refreshFeed) forControlEvents:UIControlEventValueChanged];[self refreshFeed];
 }
 -(void)setFilterQuery:(NSString*)query{_filterQuery=[query copy];[self applyFilter];}
