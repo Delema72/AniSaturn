@@ -46,7 +46,7 @@ jobs:
           -DCMAKE_CXX_STANDARD=17 \
           -DVER_SHORT="${{ steps.version.outputs.final_version }}" \
           -DVER_BUILD="${{ github.event.inputs.version_build }}" \
-          -DBUNDLE_ID="delta.cion.anisaturnbeta"
+          -DBUNDLE_ID="anidelux.tg.beta"
 
       - name: Build .app
         run: |
@@ -57,7 +57,7 @@ jobs:
             -derivedDataPath build_derived \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER="delta.cion.anisaturnbeta"
+            PRODUCT_BUNDLE_IDENTIFIER="anidelux.tg.beta"
 
       - name: Locate .app
         id: locate

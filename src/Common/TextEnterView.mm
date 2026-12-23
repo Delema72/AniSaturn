@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "TextEnterView.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 
 @class TextEnterCustomEditingHeaderView;
 
@@ -124,16 +125,21 @@
 -(void)setup {
     _inner_view = [UIView new];
     _inner_view.clipsToBounds = YES;
-    _inner_view.layer.cornerRadius = 8;
+    _inner_view.layer.cornerRadius = 18;_inner_view.layer.cornerCurve=kCACornerCurveContinuous;
     _inner_view.layoutMargins = UIEdgeInsetsMake(5, 5, 5, 5);
     
     _text_view = [UITextView new];
     _text_view.delegate = self;
-    _text_view.font = [UIFont systemFontOfSize:16];
+    _text_view.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:14]];
+    _text_view.adjustsFontForContentSizeCategory=YES;
+    _text_view.backgroundColor=UIColor.clearColor;
+    _text_view.textColor=[AppColorProvider textColor];
     _text_view_insets = _text_view.textContainerInset;
     
     _placeholder_label = [UILabel new];
     _placeholder_label.text = _placeholder;
+    _placeholder_label.font=[[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:14]];
+    _placeholder_label.adjustsFontForContentSizeCategory=YES;
     
     _spoiler_button = [UIButton new];
     [_spoiler_button setImage:[UIImage systemImageNamed:@"eye.fill"] forState:UIControlStateNormal];
@@ -144,7 +150,8 @@
     [_send_button setImage:[UIImage systemImageNamed:@"arrow.up"] forState:UIControlStateNormal];
     [_send_button addTarget:self action:@selector(onSendButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     _send_button.contentMode = UIViewContentModeScaleToFill;
-    _send_button.layer.cornerRadius = 35 / 2;
+    _send_button.layer.cornerRadius = 35.0 / 2;_send_button.layer.cornerCurve=kCACornerCurveContinuous;
+    _send_button.accessibilityLabel=@"Отправить комментарий";_spoiler_button.accessibilityLabel=@"Пометить как спойлер";
     
     [self addSubview:_inner_view];
     [_inner_view addSubview:_text_view];
@@ -199,12 +206,14 @@
     [_inner_view layoutSubviews];
 }
 -(void)setupLayout {
-    self.backgroundColor = [AppColorProvider foregroundColor1];
-    _inner_view.backgroundColor = [AppColorProvider backgroundColor];
-    _spoiler_button.tintColor = [AppColorProvider textSecondaryColor];
-    _placeholder_label.textColor = [AppColorProvider textShyColor];
-    _send_button.backgroundColor = [AppColorProvider primaryColor];
-    _send_button.tintColor = [AppColorProvider textColor];
+    self.backgroundColor=[AppColorProvider foregroundColor1];
+    AniStyleCard(_inner_view,18);
+    _text_view.backgroundColor=UIColor.clearColor;
+    _text_view.textColor=[AppColorProvider textColor];
+    _spoiler_button.tintColor=[AppColorProvider primaryColor];
+    _placeholder_label.textColor=[AppColorProvider textSecondaryColor];
+    _send_button.backgroundColor=AniGlassSelectionColor();
+    _send_button.tintColor=[AppColorProvider textColor];
 }
 
 -(void)layoutSubviews {

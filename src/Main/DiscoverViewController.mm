@@ -526,7 +526,7 @@
     [self addChildViewController:_comments_view_controller];
     
     _comments_section_view = [[NamedSectionView alloc] initWithName:NSLocalizedString(@"app.discover.week_comments", "") view:_comments_view_controller.view];
-    _comments_section_view.layoutMargins = UIEdgeInsetsMake(14, 0, 14, 0);AniStyleCard(_comments_section_view,25);
+    _comments_section_view.layoutMargins = UIEdgeInsetsMake(11, 0, 9, 0);AniStyleCard(_comments_section_view,25);
 
     [self.view addSubview:_scroll_view];
     [_scroll_view addSubview:_content_stack_view];

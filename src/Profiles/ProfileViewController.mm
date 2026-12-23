@@ -398,6 +398,7 @@
     layout.scrollDirection = UICollectionViewScrollDirectionHorizontal;
     layout.estimatedItemSize = UICollectionViewFlowLayoutAutomaticSize;
     _roles_collection_view = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
+    _roles_collection_view.backgroundColor = UIColor.clearColor;
     [_roles_collection_view registerClass:ProfileRolesViewCollectionViewCell.class forCellWithReuseIdentifier:[ProfileRolesViewCollectionViewCell getIdentifier]];
     _roles_collection_view.dataSource = self;
     _roles_collection_view.delegate = self;
@@ -618,6 +619,8 @@ static const NSInteger PROFILE_WATCH_DYNAMICS_CELL_COUNT_LABEL_HEIGHT = 30;
     return self;
 }
 -(void)setup {
+    self.backgroundColor = UIColor.clearColor;
+    self.contentView.backgroundColor = UIColor.clearColor;
     _count_label = [UILabel new];
     _count_label.textAlignment = NSTextAlignmentCenter;
     
@@ -712,6 +715,9 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     UICollectionViewFlowLayout* dynamics_collection_layout = [UICollectionViewFlowLayout new];
     dynamics_collection_layout.scrollDirection = UICollectionViewScrollDirectionHorizontal;
     _dynamics_collection_view = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:dynamics_collection_layout];
+    // UIKit's opaque default would cover the selected palette of the section card.
+    self.backgroundColor = UIColor.clearColor;
+    _dynamics_collection_view.backgroundColor = UIColor.clearColor;
     [_dynamics_collection_view registerClass:ProfileWatchDynamicsViewCollectionViewCell.class forCellWithReuseIdentifier:[ProfileWatchDynamicsViewCollectionViewCell getIdentifier]];
     _dynamics_collection_view.dataSource = self;
     _dynamics_collection_view.delegate = self;
@@ -906,7 +912,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     
     _watch_dynamics_section_view = [[RelativeNamedSectionView alloc] initWithName:NSLocalizedString(@"app.profile.watch_dynamics", "") view:_watch_dynamics_view];
     _watch_dynamics_section_view.relative_index = 3;
-    _watch_dynamics_section_view.layoutMargins = UIEdgeInsetsMake(13, 0, 13, 0);AniStyleCard(_watch_dynamics_section_view,25);
+    _watch_dynamics_section_view.layoutMargins = UIEdgeInsetsMake(13, 0, 13, 0);
+    AniStyleCard(_watch_dynamics_section_view,25);
     
     _named_sections_view = [NamedSectionsStackView new];
     _named_sections_view.axis = UILayoutConstraintAxisVertical;
@@ -1010,11 +1017,13 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     if (!_profile->votes.empty()) {
         if (!_votes_view_controller) {
             _votes_view_controller = [[ReleasesVotesTableViewController alloc] initWithTableView:[DynamicTableView new]];
+            _votes_view_controller.is_container_view_controller = YES;
             [self addChildViewController:_votes_view_controller];
             
             _votes_section_view = [[RelativeNamedSectionView alloc] initWithName:NSLocalizedString(@"app.profile.votes", "") view:_votes_view_controller.view];
             _votes_section_view.relative_index = 2;
-            _votes_section_view.layoutMargins = UIEdgeInsetsMake(0, 0, 0, 0);
+            _votes_section_view.layoutMargins = UIEdgeInsetsMake(13, 0, 8, 0);
+            AniStyleCard(_votes_section_view,25);
             [_votes_section_view setShowAllButtonEnabled:YES];
             [_votes_section_view setShowAllHandler:^{
                 [weak_self onVotesShowAllPressed];

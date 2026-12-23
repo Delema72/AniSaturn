@@ -6,8 +6,8 @@ workflows:
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.8.0"
-        BUNDLE_ID: "delta.cion.anisaturn"
+        APP_VERSION: "2.8.1"
+        BUNDLE_ID: "anidelux.tg"
     scripts:
       - name: Check Xcode and CMake
         script: |
@@ -63,6 +63,7 @@ workflows:
           test -s "$APP/AnideluxLoginAkame.jpg"
           xcrun lipo "$APP/AniSaturn" -verify_arch arm64
           xcrun otool -L "$APP/AniSaturn"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "$BUNDLE_ID"
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist"
           mkdir -p Payload

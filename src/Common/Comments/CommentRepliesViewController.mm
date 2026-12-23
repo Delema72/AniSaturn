@@ -11,6 +11,7 @@
 #import "TextEnterView.h"
 #import "StringCvt.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 #import "TimeCvt.h"
 #import "ProfileViewController.h"
 
@@ -108,7 +109,6 @@
     } else {
         _comments_table_view_controller = [[CommentsTableViewController alloc] initWithTableView:[UITableView new] pages:_api_proxy.api->collections().replies_to_comment(_comment_id, anixart::Comment::Sort::Oldest, 0)];
     }
-    [_comments_table_view_controller setHeaderView:_replied_comment_view];
     [self addChildViewController:_comments_table_view_controller];
     [_comments_table_view_controller setKeyboardDismissMode:UIScrollViewKeyboardDismissModeOnDrag];
     _comments_table_view_controller.delegate = self;
@@ -125,7 +125,8 @@
     
     _comments_table_view_controller.view.translatesAutoresizingMaskIntoConstraints = NO;
     _text_enter_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _replied_comment_view.contentView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.navigationItem.title=@"Ответы";
+    _replied_comment_view.translatesAutoresizingMaskIntoConstraints=YES;
     
     if (@available(iOS 15.0, *)) {
         _text_enter_view_bottom_constraint = [_text_enter_view.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor];
@@ -147,10 +148,12 @@
         [_text_enter_view.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
         _text_enter_view_bottom_constraint
     ]];
+    [_comments_table_view_controller didMoveToParentViewController:self];
 }
 
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
+    _refresh_bar_button.tintColor=[AppColorProvider primaryColor];
 }
 
 -(void)initParentComment {
@@ -172,20 +175,9 @@
     [_replied_comment_view setIsSpoiler:_comment->is_spoiler];
     [_replied_comment_view setIsEdited:_comment->is_edited];
     
-    [_comments_table_view_controller setHeaderView:_replied_comment_view.contentView];
-    
-    NSArray<NSLayoutConstraint*>* constraints = @[
-        [_replied_comment_view.contentView.leadingAnchor constraintEqualToAnchor:_comments_table_view_controller.view.leadingAnchor],
-        [_replied_comment_view.contentView.trailingAnchor constraintEqualToAnchor:_comments_table_view_controller.view.trailingAnchor],
-        [_replied_comment_view.contentView.widthAnchor constraintEqualToAnchor:_comments_table_view_controller.view.widthAnchor],
-    ];
-    for (NSLayoutConstraint* constr : constraints) {
-        constr.priority = 800;
-    }
-    [NSLayoutConstraint activateConstraints:constraints];
-    
-    [_replied_comment_view.contentView layoutIfNeeded];
-    [_comments_table_view_controller setHeaderView:_replied_comment_view.contentView];
+    // Keep the self-sizing parent comment intact as the table header. The
+    // shared table controller fits it again on rotation/Dynamic Type changes.
+    [_comments_table_view_controller setHeaderView:_replied_comment_view];
 }
 
 -(void)loadParentComment {

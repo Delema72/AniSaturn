@@ -35,6 +35,34 @@ int main() {
     assert(ani_glass::categoryCenterOffset(350.,350.,700.)==175.);
     assert(ani_glass::categoryCenterOffset(670.,350.,700.)==350.);
     assert(ani_glass::categoryCenterOffset(100.,400.,300.)==0.);
+    using namespace ani_glass;
+    // Physical page offsets to signed adjacent progress, preserving reversal
+    // and cancellation. The first/last page cannot move past an edge.
+    assert(pageSwipeProgress(375.,375.,375.,2,7)==0.);
+    assert(pageSwipeProgress(468.75,375.,375.,2,7)==.25);
+    assert(pageSwipeProgress(187.5,375.,375.,2,7)==-.5);
+    assert(pageSwipeProgress(750.,375.,375.,2,7)==1.);
+    assert(pageSwipeProgress(0.,375.,375.,2,7)==-1.);
+    assert(pageSwipeProgress(100.,375.,375.,0,7)==0.);
+    assert(pageSwipeProgress(700.,375.,375.,6,7)==0.);
+    assert(pageSwipeProgress(0.,0.,0.,0,0)==0.);
+    CategoryFrame left{4.,90.},mid{97.,130.},right{230.,150.};
+    auto blend=blendCategories(mid,right,.5,20.,300.,600.);
+    assert(blend.capsule.x==163.5&&blend.capsule.width==140.);
+    assert(blend.railOffset==87.5);
+    auto reverse=blendCategories(mid,left,.5,20.,300.,600.);
+    assert(reverse.capsule.x==50.5&&reverse.capsule.width==110.);
+    assert(reverse.railOffset==10.);
+    auto cancelled=blendCategories(mid,right,0.,20.,300.,600.);
+    assert(cancelled.capsule.x==mid.x&&cancelled.capsule.width==mid.width&&cancelled.railOffset==20.);
+    auto committed=blendCategories(mid,right,1.,20.,300.,600.);
+    assert(committed.capsule.x==right.x&&committed.capsule.width==right.width&&committed.railOffset==155.);
+    // The delegate still makes the definitive completion/cancellation decision.
+    assert(settledSwipeProgress(.95,0.,false)==.95);
+    assert(settledSwipeProgress(-.95,0.,false)==-.95);
+    assert(settledSwipeProgress(.95,0.,true)==0.);
+    assert(settledSwipeProgress(.45,0.,false)==0.);
+    assert(settledSwipeProgress(.95,-.5,true)==-.5);
     auto compact=ani_glass::widths(300,true);
     assert(!compact.showCaption&&compact.selected==compact.idle);
 }

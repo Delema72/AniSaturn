@@ -65,6 +65,7 @@ endif()
 list(APPEND INCLUDE_DIRS ${CURL_TEMP_DIR})
 list(APPEND INCLUDE_DIRS "${LIB_DIR}/include")
 
+set(BUNDLE_ID "anidelux.tg" CACHE STRING "Anidelux bundle identifier")
 add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 
 set_target_properties(${PROJECT_NAME} PROPERTIES

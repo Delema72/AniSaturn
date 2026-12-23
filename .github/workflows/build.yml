@@ -9,7 +9,7 @@ on:
       version_short:
         description: 'Version (for example 2.2.2)'
         required: true
-        default: '2.2.2'
+        default: '2.8.1'
         type: string
       version_build:
         description: 'Build number'
@@ -21,9 +21,11 @@ on:
         required: true
         type: choice
         options:
+          - anidelux.tg
+          - anidelux.tg.beta
           - delta.cion.anisaturn
           - delta.cion.anisaturnbeta
-        default: delta.cion.anisaturn
+        default: anidelux.tg
 
 permissions:
   contents: read
@@ -37,9 +39,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      VERSION_INPUT: ${{ inputs.version_short || '2.2.2' }}
+      VERSION_INPUT: ${{ inputs.version_short || '2.8.1' }}
       BUILD_INPUT: ${{ inputs.version_build || github.run_number }}
-      BUNDLE_INPUT: ${{ inputs.bundle_id || 'delta.cion.anisaturn' }}
+      BUNDLE_INPUT: ${{ inputs.bundle_id || 'anidelux.tg' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,7 +61,7 @@ jobs:
           fi
           [[ "$BUILD_INPUT" =~ ^[0-9]+$ ]]
           case "$BUNDLE_INPUT" in
-            delta.cion.anisaturn|delta.cion.anisaturnbeta) ;;
+            anidelux.tg|anidelux.tg.beta|delta.cion.anisaturn|delta.cion.anisaturnbeta) ;;
             *) exit 1 ;;
           esac
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

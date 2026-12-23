@@ -85,7 +85,12 @@
     ]];
 }
 -(void)setupLayout {
-    _image_view.backgroundColor = [AppColorProvider foregroundColor1];
+    self.backgroundColor = UIColor.clearColor;
+    self.contentView.backgroundColor = UIColor.clearColor;
+    UIView* highlight = [UIView new];
+    highlight.backgroundColor = [AppColorProvider foregroundColor2];
+    self.selectedBackgroundView = highlight;
+    _image_view.backgroundColor = [AppColorProvider foregroundColor2];
     _title_label.textColor = [AppColorProvider textColor];
     _vote_time_label.textColor = [AppColorProvider textSecondaryColor];
 }
@@ -107,6 +112,9 @@
 @implementation ReleasesVotesTableViewController
 
 -(void)tableViewDidLoad {
+    [super tableViewDidLoad];
+    self.tableView.backgroundColor = self.is_container_view_controller ? UIColor.clearColor : [AppColorProvider foregroundColor1];
+    self.tableView.separatorColor = [[AppColorProvider textShyColor] colorWithAlphaComponent:.22];
     [self.tableView registerClass:ReleasesVotesTableViewCell.class forCellReuseIdentifier:[ReleasesVotesTableViewCell getIdentifier]];
 }
 
