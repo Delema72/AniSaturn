@@ -11,6 +11,8 @@
 #import "StringCvt.h"
 #import "SourceSelectViewController.h"
 #import "LoadableView.h"
+#import "AppDataController.h"
+#include <algorithm>
 
 @interface TypeViewCell : UITableViewCell
 @property(nonatomic, retain) UILabel* name_label;
@@ -172,15 +174,22 @@
     _table_view.backgroundColor = [AppColorProvider backgroundColor];
 }
 
+-(NSString*)pinsKey { return [NSString stringWithFormat:@"ani.voice.pins.%lld",(long long)static_cast<int64_t>([[AppDataController sharedInstance] getMyProfileID])]; }
+-(BOOL)isPinned:(anixart::EpisodeTypeID)type {return [[NSUserDefaults.standardUserDefaults arrayForKey:[self pinsKey]] containsObject:@(static_cast<int64_t>(type))];}
+-(void)sortPinned {
+    std::stable_partition(_types.begin(),_types.end(),[self](const anixart::EpisodeType::Ptr& t){return [self isPinned:t->id];});
+}
 -(void)loadTypes {
     [_loadable_view startLoading];
     
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         self->_types = api->episodes().get_release_types(self->_release_id);
+        self->_types.erase(std::remove_if(self->_types.begin(),self->_types.end(),[](const anixart::EpisodeType::Ptr& t){return !t||t->episodes_count<=0;}),self->_types.end());
         return NO;
     } completion:^(BOOL errored) {
         [self->_loadable_view endLoadingWithErrored:errored];
         if (!errored) {
+            [self sortPinned];
             [self setup];
         }
     }];
@@ -197,13 +206,24 @@
     NSInteger index = [index_path item];
     anixart::EpisodeType::Ptr& type = _types[index];
     
-    [cell setName:TO_NSSTRING(type->name)];
+    [cell setName:[self isPinned:type->id]?[NSString stringWithFormat:@"📌 %@",TO_NSSTRING(type->name)]:TO_NSSTRING(type->name)];
     [cell setEpCount:[NSString stringWithFormat:@"%lld %@", type->episodes_count, NSLocalizedString(@"app.type_select.cell.ep_count.name", "")]];
     [cell setViewCount:[AbbreviateNumberFormatter stringFromNumber:type->view_count]];
 
     return cell;
 }
 
+-(UISwipeActionsConfiguration*)tableView:(UITableView*)table trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath*)index {
+    if(index.row<0||index.row>=_types.size())return nil;
+    anixart::EpisodeTypeID id_=_types[index.row]->id;BOOL pinned=[self isPinned:id_];
+    UIContextualAction* action=[UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:pinned?@"Открепить":@"Закрепить" handler:^(UIContextualAction* a,UIView* view,void(^done)(BOOL)){
+        NSString* key=[self pinsKey];
+        NSMutableArray* pins=[[NSUserDefaults.standardUserDefaults arrayForKey:key] mutableCopy]?:[NSMutableArray array];
+        NSNumber* val=@(static_cast<int64_t>(id_));if([pins containsObject:val])[pins removeObject:val];else [pins addObject:val];
+        [NSUserDefaults.standardUserDefaults setObject:pins forKey:key];[self sortPinned];[table reloadData];done(YES);
+    }];action.backgroundColor=UIColor.systemPurpleColor;
+    return [UISwipeActionsConfiguration configurationWithActions:@[action]];
+}
 -(void)tableView:(UITableView *)table_view didSelectRowAtIndexPath:(NSIndexPath *)index_path {
     [table_view deselectRowAtIndexPath:index_path animated:YES];
     NSInteger index = [index_path item];

@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "ProfileListsPageViewController.h"
 #import "AppColor.h"
+#import "AniContinueBanner.h"
 #import "StringCvt.h"
 #import "SegmentedPageViewController.h"
 #import "AppDataController.h"
@@ -28,6 +29,7 @@
 @property(nonatomic, strong) LibanixartApi* api_proxy;
 @property(nonatomic, retain) SegmentedPageViewController* page_view_controller;
 
+@property(nonatomic,strong) AniContinueBanner* continueBanner;
 @end
 
 @implementation ReleasesHistoryViewController
@@ -54,6 +56,8 @@
     return self;
 }
 
+-(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(_is_my_profile)[_continueBanner refresh];}
+
 -(void)viewDidLoad {
     [super viewDidLoad];
     
@@ -68,13 +72,19 @@
     [self addChildViewController:_page_view_controller];
     
     [self.view addSubview:_page_view_controller.view];
+    if(_is_my_profile){_continueBanner=[[AniContinueBanner alloc] initWithHost:self];[self.view addSubview:_continueBanner];}
     
     _page_view_controller.view.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
         [_page_view_controller.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_page_view_controller.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_page_view_controller.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_page_view_controller.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+        [_page_view_controller.view.bottomAnchor constraintEqualToAnchor:(_is_my_profile?_continueBanner.topAnchor:self.view.safeAreaLayoutGuide.bottomAnchor)]
+    ]];
+    if(_is_my_profile)[NSLayoutConstraint activateConstraints:@[
+        [_continueBanner.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
+        [_continueBanner.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
+        [_continueBanner.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
     ]];
    
 }

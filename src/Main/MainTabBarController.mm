@@ -21,6 +21,9 @@
 #import "SettingsViewController.h"
 #import "ReleasesViewController.h"
 #import "ProfilesTableViewController.h"
+#import "AniFeedViewController.h"
+#import "SegmentedPageViewController.h"
+#import "CollectionsCollectionViewController.h"
 
 @interface ReleasesSearchController : UIViewController <SearchViewControllerDataSource, SearchViewControllerDelegate, ReleasesSearchHistoryTableViewControllerDelegate>
 @property(nonatomic, strong) AppDataController* app_data_controller;
@@ -226,10 +229,13 @@
     _profile_nav_controller.tabBarItem.image = [UIImage systemImageNamed:@"person"];
     _profile_nav_controller.tabBarItem.selectedImage = [UIImage systemImageNamed:@"person.fill"];
 
+    UINavigationController* feed=[[UINavigationController alloc] initWithRootViewController:[AniFeedViewController new]];
+    feed.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Лента" image:[UIImage systemImageNamed:@"newspaper"] selectedImage:[UIImage systemImageNamed:@"newspaper.fill"]];
     [self setViewControllers:@[
         _main_nav_controller,
         _discover_nav_controller,
         _bookmarks_nav_controller,
+        feed,
         _profile_nav_controller
     ]];
 }
@@ -290,6 +296,23 @@
         return;
     }
     if (search_view_controller == _bookmarks_search_view_controller) {
+        if(!query.length)return;
+        anixart::requests::SearchRequest request;request.query=TO_STDSTRING(query);
+        auto& api=_api_proxy.api->search();
+        SegmentedPageViewController* results=[SegmentedPageViewController new];
+        [results setPageViewControllers:@[
+            [[ReleasesViewController alloc] initWithPages:api.favorite_search(request,0)],
+            [[ReleasesViewController alloc] initWithPages:api.history_search(request,0)],
+            [[ReleasesViewController alloc] initWithPages:api.profile_list_search(anixart::Profile::ListStatus::Watching,request,0)],
+            [[ReleasesViewController alloc] initWithPages:api.profile_list_search(anixart::Profile::ListStatus::Plan,request,0)],
+            [[ReleasesViewController alloc] initWithPages:api.profile_list_search(anixart::Profile::ListStatus::Watched,request,0)],
+            [[ReleasesViewController alloc] initWithPages:api.profile_list_search(anixart::Profile::ListStatus::HoldOn,request,0)],
+            [[ReleasesViewController alloc] initWithPages:api.profile_list_search(anixart::Profile::ListStatus::Dropped,request,0)],
+            [[CollectionsCollectionViewController alloc] initWithPages:api.favorite_collection_search(request,0) axis:UICollectionViewScrollDirectionVertical]
+        ]];
+        [results setSegmentTitles:@[@"Избранное",@"История",@"Смотрю",@"В планах",@"Просмотрено",@"Отложено",@"Брошено",@"Коллекции"]];
+        results.title=query;
+        [search_view_controller.navigationController pushViewController:results animated:YES];
         return;
     }
     if (search_view_controller == _profile_search_view_controller) {

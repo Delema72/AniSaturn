@@ -11,6 +11,7 @@
 #import "StringCvt.h"
 #import "EpisodeSelectViewController.h"
 #import "LoadableView.h"
+#include <algorithm>
 
 @interface SourceViewCell : UITableViewCell
 @property(nonatomic, retain) UILabel* name_label;
@@ -160,6 +161,7 @@
     
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         self->_sources = api->episodes().get_release_sources(self->_release_id, self->_type_id);
+        self->_sources.erase(std::remove_if(self->_sources.begin(),self->_sources.end(),[](const anixart::EpisodeSource::Ptr& source){return !source||source->episodes_count<=0;}),self->_sources.end());
         return NO;
     } completion:^(BOOL errored) {
         [self->_loadable_view endLoadingWithErrored:errored];

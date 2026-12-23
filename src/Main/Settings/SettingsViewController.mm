@@ -15,6 +15,7 @@
 #import "AppDataController.h"
 #import "SettingsAppearanceViewController.h"
 #import "SettingsSecurityViewController.h"
+#import "SettingsPlaybackViewController.h"
 
 @interface SettingsViewController () <UITableViewDataSource, UITableViewDelegate>
 @property(nonatomic, strong) LibanixartApi* api_proxy;
@@ -196,6 +197,8 @@
     if (section == 1) {
         if (row == 0) {
             [self onAppearanceSelected];
+        } else if(row == 3) {
+            [self.navigationController pushViewController:[SettingsPlaybackViewController new] animated:YES];
         }
     }
 }

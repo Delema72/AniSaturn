@@ -11,6 +11,7 @@
 #import "StringCvt.h"
 #import "AppDataController.h"
 #import "AniNativePlayerViewController.h"
+#import "EpisodeSelectViewController.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -29,6 +30,7 @@ static int64_t accountID(void) { return static_cast<int64_t>([[AppDataController
 static NSString* progressKey(int64_t profile, anixart::ReleaseID release, anixart::EpisodeSourceID source, long position) {
     return [NSString stringWithFormat:@"ani.progress.v1.%lld.%lld.%lld.%ld",(long long)profile,(long long)static_cast<int64_t>(release),(long long)static_cast<int64_t>(source),position];
 }
+static NSString* recentWatchKey(int64_t profile){return [NSString stringWithFormat:@"ani.recent.watch.%lld",(long long)profile];}
 static NSString* pendingHistoryKey(int64_t profile) { return [NSString stringWithFormat:@"ani.pending-history.v1.%lld",(long long)profile]; }
 static NSDictionary* savedProgress(int64_t profile,anixart::ReleaseID release,anixart::EpisodeSourceID source,long position) {
     return [[NSUserDefaults standardUserDefaults] dictionaryForKey:progressKey(profile,release,source,position)];
@@ -83,6 +85,12 @@ static NSString* chooseQuality(NSDictionary<NSString*,NSURL*>* streams) {
 @property(nonatomic,strong) AVPictureInPictureController* pipController;
 @property(nonatomic,strong) NSArray<NSNumber*>* pending_positions;
 @property(nonatomic,strong) NSDictionary<NSNumber*,NSString*>* pending_names;
+@property(nonatomic) anixart::EpisodeTypeID pending_type;
+@property(nonatomic) anixart::EpisodeTypeID current_type;
+@property(nonatomic,copy) NSString* pending_type_name;
+@property(nonatomic,copy) NSString* pending_source_name;
+@property(nonatomic,copy) NSString* type_name;
+@property(nonatomic,copy) NSString* source_name;
 @property(nonatomic,strong) NSDictionary<NSNumber*,NSString*>* names;
 @property(nonatomic,copy) NSString* releaseTitle;
 @property(nonatomic,strong) AVPlayer* observedPlayer;
@@ -155,6 +163,26 @@ static NSString* chooseQuality(NSDictionary<NSString*,NSURL*>* streams) {
 -(void)setEpisodePositions:(NSArray<NSNumber*>*)positions {
     _pending_positions = [positions copy];
 }
+-(void)setPlaybackType:(anixart::EpisodeTypeID)type typeName:(NSString*)typeName sourceName:(NSString*)sourceName {
+    _pending_type=type;_pending_type_name=typeName;_pending_source_name=sourceName;
+}
++(NSDictionary*)mostRecentWatch {
+    NSDictionary* all=[NSUserDefaults.standardUserDefaults dictionaryForKey:recentWatchKey(accountID())];NSDictionary* best=nil;
+    for(NSDictionary* value in all.allValues){if(!best||[value[@"date"] doubleValue]>[best[@"date"] doubleValue])best=value;}
+    return best;
+}
++(NSDictionary*)recentWatchForRelease:(anixart::ReleaseID)release{
+    return [NSUserDefaults.standardUserDefaults dictionaryForKey:recentWatchKey(accountID())][[NSString stringWithFormat:@"%lld",(long long)static_cast<int64_t>(release)]];
+}
++(void)openWatch:(NSDictionary*)record from:(UIViewController*)host autoplay:(BOOL)autoplay{
+    if(!record||!host.navigationController)return;
+    anixart::ReleaseID release=static_cast<anixart::ReleaseID>([record[@"release"] longLongValue]);
+    anixart::EpisodeTypeID type=static_cast<anixart::EpisodeTypeID>([record[@"type"] longLongValue]);
+    anixart::EpisodeSourceID source=static_cast<anixart::EpisodeSourceID>([record[@"source"] longLongValue]);
+    EpisodeSelectViewController* vc=[[EpisodeSelectViewController alloc] initWithReleaseID:release typeID:type typeName:record[@"typeName"]?:@"" sourceID:source sourceName:record[@"sourceName"]?:@""];
+    if(autoplay)[vc setAutoPlayPosition:[record[@"position"] longValue]];
+    [host.navigationController pushViewController:vc animated:YES];
+}
 -(void)setEpisodeNames:(NSDictionary<NSNumber*,NSString*>*)names { _pending_names=[names copy]; }
 +(NSTimeInterval)savedPositionForReleaseID:(anixart::ReleaseID)release sourceID:(anixart::EpisodeSourceID)source position:(long)position {
     NSDictionary* record=savedProgress(accountID(),release,source,position);
@@ -216,6 +244,7 @@ static NSString* chooseQuality(NSDictionary<NSString*,NSURL*>* streams) {
     _release_id=release_id;_source_id=source_id;_source_position=position;
     _playbackProfile=accountID();_releaseTitle=@"Anidelux";
     _positions=_pending_positions?:@[];_pending_positions=nil;_names=_pending_names?:@{};_pending_names=nil;
+    _current_type=_pending_type;_type_name=_pending_type_name;_source_name=_pending_source_name;_pending_type=static_cast<anixart::EpisodeTypeID>(0);_pending_type_name=nil;_pending_source_name=nil;
     _pip_active=NO;_restored_pip=NO;_hasPlayed=NO;_historyQueued=NO;_finishedEpisode=NO;_openingSkipped=NO;
     _speed=[[NSUserDefaults standardUserDefaults] floatForKey:SpeedKey];
     if(_speed<.5f||_speed>2.f)_speed=1.f;
@@ -266,7 +295,8 @@ static NSString* chooseQuality(NSDictionary<NSString*,NSURL*>* streams) {
         self->_streams = [resolved copy];
         self->_selected_quality = chooseQuality(resolved);
         self->_selected_stream_url = self->_streams[self->_selected_quality];
-        double seconds=[PlayerController savedPositionForReleaseID:self->_release_id sourceID:self->_source_id position:position];
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.resume.enabled":@YES}];
+        double seconds=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.resume.enabled"]?[PlayerController savedPositionForReleaseID:self->_release_id sourceID:self->_source_id position:position]:0;
         [self replaceStream:self->_selected_stream_url time:CMTimeMakeWithSeconds(seconds,600) play:YES];
         if (completion) completion(NO);
     }];
@@ -368,6 +398,13 @@ static NSString* chooseQuality(NSDictionary<NSString*,NSURL*>* streams) {
     if(!force&&stamp-_lastSavedAt<5)return;
     _lastSavedAt=stamp;
     [[NSUserDefaults standardUserDefaults] setObject:@{@"started":@YES,@"time":@(now),@"duration":@(std::isfinite(duration)?duration:0),@"completed":@(_finishedEpisode),@"date":@(stamp)} forKey:progressKey(_playbackProfile,_release_id,_source_id,_source_position)];
+    if(static_cast<int64_t>(_current_type)>0){
+        NSString* key=recentWatchKey(_playbackProfile);
+        NSMutableDictionary* recent=[[NSUserDefaults.standardUserDefaults dictionaryForKey:key] mutableCopy]?:[NSMutableDictionary dictionary];
+        NSString* release=[NSString stringWithFormat:@"%lld",(long long)static_cast<int64_t>(_release_id)];
+        recent[release]=@{@"release":@(static_cast<int64_t>(_release_id)),@"type":@(static_cast<int64_t>(_current_type)),@"source":@(static_cast<int64_t>(_source_id)),@"position":@(_source_position),@"title":_releaseTitle?:@"Anidelux",@"episode":_names[@(_source_position)]?:[NSString stringWithFormat:@"Серия %ld",_source_position],@"typeName":_type_name?:@"",@"sourceName":_source_name?:@"",@"time":@(now),@"duration":@(std::isfinite(duration)?duration:0),@"completed":@(_finishedEpisode),@"date":@(stamp)};
+        [NSUserDefaults.standardUserDefaults setObject:recent forKey:key];[[NSNotificationCenter defaultCenter] postNotificationName:@"AnideluxRecentWatchChanged" object:nil];
+    }
 }
 -(void)queueHistory {
     if(_historyQueued||_source_position<0||_playbackProfile<=0||accountID()!=_playbackProfile)return;

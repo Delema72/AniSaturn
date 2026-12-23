@@ -11,6 +11,7 @@
 #import "StringCvt.h"
 #import "PlayerViewController.h"
 #import "LoadableView.h"
+#include <algorithm>
 
 @interface EpisodeViewCell : UITableViewCell
 @property(nonatomic, retain) UILabel* name_label;
@@ -39,6 +40,7 @@
 @property(nonatomic, retain) LoadableView* loadable_view;
 
 @property(nonatomic, retain) PlayerController* player_controller;
+@property(nonatomic,strong) NSNumber* requestedPosition;
 @end
 
 @implementation EpisodeViewCell
@@ -116,6 +118,11 @@
     [self loadEpisodes];
 }
 
+-(void)setAutoPlayPosition:(long)position{_requestedPosition=@(position);}
+-(void)applyEpisodeSorting{
+ if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.episode.sort.desc"]) std::sort(_episodes.begin(),_episodes.end(),[](auto& a,auto& b){return a->position>b->position;});
+ else std::sort(_episodes.begin(),_episodes.end(),[](auto& a,auto& b){return a->position<b->position;});
+}
 -(void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [[PlayerController sharedInstance] flushHistory];
@@ -126,7 +133,7 @@
         refreshed=api->episodes().get_release_episodes(self->_release_id,self->_type_id,self->_source_id,anixart::Episode::Sort::FromLeast);
         return NO;
     } completion:^(BOOL failed){
-        if(!failed){self->_episodes=std::move(refreshed);[self->_table_view reloadData];}
+        if(!failed){self->_episodes=std::move(refreshed);[self applyEpisodeSorting];[self->_table_view reloadData];}
     }];
 }
 
@@ -200,7 +207,14 @@
     } completion:^(BOOL errored) {
         [self->_loadable_view endLoadingWithErrored:errored];
         if (!errored) {
-            [self setup];
+            [self applyEpisodeSorting];[self setup];
+            NSNumber* requested=self->_requestedPosition;self->_requestedPosition=nil;
+            if(requested){
+                for(NSUInteger i=0;i<self->_episodes.size();i++)if(self->_episodes[i]->position==requested.longValue){
+                    NSIndexPath* path=[NSIndexPath indexPathForRow:i inSection:0];
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),^{if(self.navigationController.topViewController==self)[self tableView:self->_table_view didSelectRowAtIndexPath:path];});break;
+                }
+            }
         }
     }];
 }
@@ -217,6 +231,7 @@
     anixart::Episode::Ptr episode = _episodes[index];
     
     NSString* name=TO_NSSTRING(episode->name);
+    if(episode->is_filler)name=[name stringByAppendingString:@" · Филлер"];
     NSTimeInterval resume=[PlayerController savedPositionForReleaseID:_release_id sourceID:_source_id position:episode->position];
     if(resume>2)name=[name stringByAppendingFormat:@"   ·   %02ld:%02ld",(long)resume/60,(long)resume%60];
     [cell setName:name];
@@ -262,6 +277,8 @@
         std::string name=candidate->name;names[@(candidate->position)]=TO_NSSTRING(name)?:@"";
     }
     PlayerController* player=[PlayerController sharedInstance];
+    [positions sortUsingSelector:@selector(compare:)];
+    [player setPlaybackType:_type_id typeName:_type_name sourceName:_source_name];
     [player setEpisodePositions:positions];[player setEpisodeNames:names];
     [player playWithReleaseID:_release_id sourceID:_source_id position:episode->position autoShow:YES completion:nil];
 }

@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "MainViewController.h"
 #import "AppColor.h"
+#import "AniContinueBanner.h"
 #import "LibanixartApi.h"
 #import "ReleaseViewController.h"
 #import "StringCvt.h"
@@ -25,9 +26,12 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
 @property(nonatomic) LibanixartApi* api_proxy;
 @property(nonatomic, retain) SegmentedPageViewController* page_view_controler;
 
+@property(nonatomic,strong) AniContinueBanner* continueBanner;
 @end
 
 @implementation MainViewController
+
+-(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(YES)[_continueBanner refresh];}
 
 -(void)viewDidLoad {
     [super viewDidLoad];
@@ -60,13 +64,19 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
     [self addChildViewController:_page_view_controler];
     
     [self.view addSubview:_page_view_controler.view];
+    _continueBanner=[[AniContinueBanner alloc] initWithHost:self];
+    [self.view addSubview:_continueBanner];
+    if(!(YES)) _continueBanner.hidden=YES;
     
     _page_view_controler.view.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
         [_page_view_controler.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_page_view_controler.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_page_view_controler.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_page_view_controler.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+        [_page_view_controler.view.bottomAnchor constraintEqualToAnchor:_continueBanner.topAnchor],
+        [_continueBanner.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
+        [_continueBanner.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
+        [_continueBanner.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
     ]];
 }
 

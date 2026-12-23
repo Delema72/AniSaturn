@@ -12,6 +12,7 @@
 #import "AppDataController.h"
 #import "StringCvt.h"
 #import "TypeSelectViewController.h"
+#import "PlayerViewController.h"
 #import "LoadableView.h"
 #import "TimeCvt.h"
 #import "DynamicTableView.h"
@@ -1075,7 +1076,17 @@
     }];
 }
 
+-(void)updateContinueButton{
+ if(!_release||!_play_button)return;
+ [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.resume.enabled":@YES,@"ani.remember.voice":@YES}];
+ NSDictionary* recent=[PlayerController recentWatchForRelease:_release->id];
+ if(recent&&[NSUserDefaults.standardUserDefaults boolForKey:@"ani.resume.enabled"]){
+    NSString* ep=recent[@"episode"]?:@"серию";[_play_button setTitle:[NSString stringWithFormat:@"Продолжить · %@",ep] forState:UIControlStateNormal];
+ }else [_play_button setTitle:NSLocalizedString(@"app.release.play_button.title", "") forState:UIControlStateNormal];
+}
+-(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self updateContinueButton];}
 -(void)refresh {
+    [self updateContinueButton];
     self.navigationItem.title = TO_NSSTRING(_release->title_ru);
     
     _title_label.text = TO_NSSTRING(_release->title_ru);
@@ -1237,7 +1248,15 @@
 }
 
 -(IBAction)onPlayButtonPressed:(UIButton*)sender {
-    [self.navigationController pushViewController:[[TypeSelectViewController alloc] initWithReleaseID:_release->id] animated:YES];
+    NSDictionary* record=[PlayerController recentWatchForRelease:_release->id];
+    BOOL resume=record&&[NSUserDefaults.standardUserDefaults boolForKey:@"ani.resume.enabled"];
+    BOOL remember=record&&[NSUserDefaults.standardUserDefaults boolForKey:@"ani.remember.voice"];
+    if(!resume&&!remember){[self.navigationController pushViewController:[[TypeSelectViewController alloc] initWithReleaseID:_release->id] animated:YES];return;}
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Просмотр" message:record[@"typeName"] preferredStyle:UIAlertControllerStyleAlert];
+    if(resume)[a addAction:[UIAlertAction actionWithTitle:@"Продолжить серию" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[PlayerController openWatch:record from:self autoplay:YES];}]];
+    if(remember)[a addAction:[UIAlertAction actionWithTitle:@"Список серий последней озвучки" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[PlayerController openWatch:record from:self autoplay:NO];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Выбрать озвучку" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self.navigationController pushViewController:[[TypeSelectViewController alloc] initWithReleaseID:self->_release->id] animated:YES];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
 }
 -(IBAction)onBookmarkButtonPressed:(UIButton*)sender {
     BOOL to_bookmark_on = !_release->is_favorite;
