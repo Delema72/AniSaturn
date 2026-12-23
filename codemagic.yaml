@@ -36,13 +36,16 @@ workflows:
             -scheme AniSaturn -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build_derived \
-            CONFIGURATION_BUILD_DIR="$CM_BUILD_DIR/ios-products" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" | tee build.log
       - name: Verify and package IPA
         script: |
           set -euo pipefail
-          APP="$CM_BUILD_DIR/ios-products/AniSaturn.app"
+          APP=""
+          while IFS= read -r candidate; do
+            if [[ -f "$candidate/AniSaturn" ]]; then APP="$candidate"; break; fi
+          done < <(find "$CM_BUILD_DIR/build" "$CM_BUILD_DIR/build_derived" -type d -name AniSaturn.app -print)
+          [[ -n "$APP" ]]
           test -d "$APP"
           test -f "$APP/AniSaturn"
           xcrun lipo -verify_arch arm64 "$APP/AniSaturn"
