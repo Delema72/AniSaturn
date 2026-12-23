@@ -1,0 +1,3 @@
+# Anidelux 2.7.3
+Native UIKit login screen. Offline original generated fan illustration of Akame (Akame ga Kill!), not an official franchise asset. Uses the approved Anidelux icon and winter palette, iOS 26 Liquid Glass with older-material/reduced-transparency fallback, seasonal snow (respects reduced motion), scrollable keyboard-aware form, password visibility toggle, existing sign-in, signup and recovery handlers, official channel link.
+No password logging or storage added. Existing authentication endpoint and token flow retained. Build verifies wallpaper is bundled; physical-device login and accessibility checks are required.

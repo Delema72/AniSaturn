@@ -180,6 +180,18 @@ if(EXISTS ${ASSET_CATALOG})
     target_sources(${PROJECT_NAME} PRIVATE ${ASSET_CATALOG})
 endif()
 
+# Offline login wallpaper; keep the original fan-art compressed and portable.
+set(LOGIN_ART "${CMAKE_CURRENT_SOURCE_DIR}/${RES_DIR}/AnideluxLoginAkame.b64")
+if(APPLE AND EXISTS "${LOGIN_ART}")
+    set(LOGIN_WALLPAPER "${CMAKE_CURRENT_BINARY_DIR}/AnideluxLoginAkame.jpg")
+    execute_process(COMMAND /usr/bin/base64 -D -i "${LOGIN_ART}" -o "${LOGIN_WALLPAPER}" RESULT_VARIABLE LOGIN_ART_DECODE)
+    if(NOT LOGIN_ART_DECODE EQUAL 0)
+        message(FATAL_ERROR "Could not decode Anidelux login wallpaper")
+    endif()
+    set_source_files_properties("${LOGIN_WALLPAPER}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    target_sources(${PROJECT_NAME} PRIVATE "${LOGIN_WALLPAPER}")
+endif()
+
 set(LAUNCH_SCREEN "${RES_DIR}/LaunchScreen.storyboard")
 if(EXISTS ${LAUNCH_SCREEN})
     set_source_files_properties(${LAUNCH_SCREEN} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")

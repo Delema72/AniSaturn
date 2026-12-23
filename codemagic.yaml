@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.7.2"
+        APP_VERSION: "2.7.3"
         BUNDLE_ID: "delta.cion.anisaturn"
     scripts:
       - name: Check Xcode and CMake
@@ -57,6 +57,7 @@ workflows:
           [[ -n "$APP" ]]
           test -d "$APP"
           test -f "$APP/AniSaturn"
+          test -s "$APP/AnideluxLoginAkame.jpg"
           xcrun lipo "$APP/AniSaturn" -verify_arch arm64
           xcrun otool -L "$APP/AniSaturn"
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
