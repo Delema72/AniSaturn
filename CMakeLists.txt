@@ -136,6 +136,7 @@ target_link_libraries(${PROJECT_NAME}
     "-framework Foundation"
     "-framework CoreGraphics"
     "-framework QuartzCore"
+    "-framework CoreMedia"
     "-framework AVFoundation"
     "-framework AVKit"
     "-framework MediaPlayer"
