@@ -239,6 +239,11 @@
     [table_view deselectRowAtIndexPath:index_path animated:YES];
     
     anixart::Episode::Ptr episode = _episodes[index];
+    NSMutableArray<NSNumber*>* positions = [NSMutableArray arrayWithCapacity:_episodes.size()];
+    for (const auto& candidate : _episodes) {
+        [positions addObject:@(candidate->position)];
+    }
+    [[PlayerController sharedInstance] setEpisodePositions:positions];
     [[PlayerController sharedInstance] playWithReleaseID:_release_id sourceID:_source_id position:episode->position autoShow:YES completion:^(BOOL errored){
         if (errored) {
             return;

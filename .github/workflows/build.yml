@@ -5,86 +5,127 @@ on:
     branches:
       - ios-player-v1
   workflow_dispatch:
-      inputs:
-        version_short:
-          description: 'Version'
-          required: true
-          default: 'v0.0.0-dev'
-          type: string
-        version_build:
-          description: 'Build number'
-          required: true
-          default: '1'
-          type: string
-        bundle_id:
-          description: 'Group'
-          required: true
-          type: choice
-          options:
-            - 'delta.cion.anisaturn'
-            - 'delta.cion.anisaturnbeta'
-          default: 'delta.cion.anisaturnbeta'
+    inputs:
+      version_short:
+        description: 'Version (for example 2.2.2)'
+        required: true
+        default: '2.2.2'
+        type: string
+      version_build:
+        description: 'Build number'
+        required: false
+        default: ''
+        type: string
+      bundle_id:
+        description: 'Bundle ID'
+        required: true
+        type: choice
+        options:
+          - delta.cion.anisaturn
+          - delta.cion.anisaturnbeta
+        default: delta.cion.anisaturn
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anisaturn-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VERSION_INPUT: ${{ inputs.version_short || '2.2.2' }}
+      BUILD_INPUT: ${{ inputs.version_build || github.run_number }}
+      BUNDLE_INPUT: ${{ inputs.bundle_id || 'delta.cion.anisaturn' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
-      - name: Get Commit
+      - name: Validate version and environment
         id: version
+        shell: bash
         run: |
-          COMMIT_HASH=$(git rev-parse --short=8 HEAD)
-          echo "commit_hash=$COMMIT_HASH" >> $GITHUB_OUTPUT
-
-          if [[ "${{ github.event.inputs.bundle_id }}" == *"beta"* ]]; then
-            VERSION="${{ github.event.inputs.version_short }}_($COMMIT_HASH)"
+          set -euo pipefail
+          if [[ "$VERSION_INPUT" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)([-_].*)?$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
           else
-            VERSION="${{ github.event.inputs.version_short }}"
+            echo "Version must start with three numeric components" >&2
+            exit 1
           fi
-          echo "final_version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Project version: $VERSION"
-
-      - name: Install CMake
-        run: brew install cmake
+          [[ "$BUILD_INPUT" =~ ^[0-9]+$ ]]
+          case "$BUNDLE_INPUT" in
+            delta.cion.anisaturn|delta.cion.anisaturnbeta) ;;
+            *) exit 1 ;;
+          esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          command -v cmake >/dev/null || brew install cmake
+          cmake --version
 
       - name: Configure with CMake
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cmake -G Xcode \
-          -B build \
-          -DCMAKE_SYSTEM_NAME=iOS \
-          -DCMAKE_CXX_STANDARD=17 \
-          -DVER_SHORT="${{ steps.version.outputs.final_version }}" \
-          -DVER_BUILD="${{ github.event.inputs.version_build }}" \
-          -DBUNDLE_ID="${{ github.event.inputs.bundle_id }}"
+          set -euo pipefail
+          cmake -G Xcode -S . -B build \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_CXX_STANDARD=20 \
+            -DCMAKE_OBJCXX_STANDARD=20 \
+            -DVER_SHORT="$VERSION" \
+            -DVER_BUILD="$BUILD_INPUT" \
+            -DBUNDLE_ID="$BUNDLE_INPUT"
 
       - name: Build .app
+        shell: bash
         run: |
+          set -euo pipefail
           xcodebuild -project build/AniSaturn.xcodeproj \
-            -scheme AniSaturn \
-            -configuration Release \
-            -sdk iphoneos \
+            -scheme AniSaturn -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build_derived \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER="${{ github.event.inputs.bundle_id }}"
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/anisaturn-products" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_INPUT" | tee build.log
 
-      - name: Locate .app
-        id: locate
+      - name: Verify and package IPA
+        shell: bash
         run: |
-          APP_PATH=$(find build/Release-iphoneos -name "*.app" -type d | head -n 1)
-          echo "app_path=$APP_PATH" >> $GITHUB_OUTPUT
-
-      - name: Package IPA
-        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/anisaturn-products/AniSaturn.app"
+          test -d "$APP"
+          test -f "$APP/AniSaturn"
+          xcrun lipo -verify_arch arm64 "$APP/AniSaturn"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist"
           mkdir -p Payload
-          cp -R "${{ steps.locate.outputs.app_path }}" Payload/
-          zip -r AniSaturn.ipa Payload
+          ditto "$APP" "Payload/AniSaturn.app"
+          ditto -c -k --keepParent Payload AniSaturn.ipa
+          unzip -tq AniSaturn.ipa
+          unzip -Z1 AniSaturn.ipa | grep -Fx 'Payload/AniSaturn.app/AniSaturn'
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AniSaturn.ipa
+          name: AniSaturn-unsigned-IPA
           path: AniSaturn.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload compiler diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AniSaturn-build-log
+          path: build.log
+          if-no-files-found: ignore
           retention-days: 7
