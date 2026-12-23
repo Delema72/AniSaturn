@@ -74,7 +74,7 @@
 -(void)onDesignChanged:(NSNotification*)n{if(_rootBrand.length&&!_searching)[self showBrand];}
 
 -(void)showBrand{
-    UILabel* label=[UILabel new];label.text=AniWinterEnabled()?@"Anidelux ❄":(_rootBrand?:@"Anidelux");label.font=[UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];label.textColor=[AppColorProvider primaryColor];[label sizeToFit];self.navigationItem.titleView=label;
+    UILabel* label=[UILabel new];label.text=AniWinterEnabled()?@"Anidelux ❄":(_rootBrand?:@"Anidelux");label.font=[UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];label.adjustsFontSizeToFitWidth=YES;label.minimumScaleFactor=.65;[label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];label.textColor=[AppColorProvider primaryColor];[label sizeToFit];self.navigationItem.titleView=label;
 }
 -(void)beginSearching{
     [self loadViewIfNeeded];if(_searching)return;

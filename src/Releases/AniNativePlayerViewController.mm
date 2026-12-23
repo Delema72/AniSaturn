@@ -87,6 +87,8 @@ static NSString* formatTime(double seconds) {
 @property(nonatomic) BOOL playing;
 @property(nonatomic) BOOL openingAvailable;
 @property(nonatomic) BOOL zoomed;
+@property(nonatomic) BOOL fitOrientationKnown;
+@property(nonatomic) BOOL fitLandscape;
 @property(nonatomic) double totalTime;
 @property(nonatomic) NSUInteger hideGeneration;
 @property(nonatomic) NSUInteger flashGeneration;
@@ -127,6 +129,7 @@ static NSString* formatTime(double seconds) {
 -(void)openPanel:(NSString*)kind;
 -(void)closePanel;
 -(void)updateIntroTrack;
+-(void)applyVideoFit:(BOOL)fill;
 
 @end
 
@@ -308,6 +311,13 @@ static NSString* formatTime(double seconds) {
 }
 -(void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];_shade.frame=_chrome.bounds;
+    BOOL landscape=self.view.bounds.size.width>self.view.bounds.size.height;
+    if(!_fitOrientationKnown || _fitLandscape!=landscape) {
+        _fitOrientationKnown=YES;_fitLandscape=landscape;
+        NSString* key=landscape?@"ani.cinema.fill.landscape":@"ani.cinema.fill.portrait";
+        NSNumber* stored=[NSUserDefaults.standardUserDefaults objectForKey:key];
+        [self applyVideoFit:stored?stored.boolValue:landscape];
+    }
     BOOL compact=self.view.bounds.size.width<600;
     _routePicker.hidden=YES;_pipButton.hidden=YES;
     BOOL shortHeight=self.view.bounds.size.height<500;
@@ -608,5 +618,23 @@ static NSString* formatTime(double seconds) {
     if([key isEqualToString:@"decoder"]){return;}
     [self closePanel];if([key isEqualToString:@"settings-legacy"])key=@"settings";if(_actionHandler)_actionHandler(key);
 }
--(void)toggleVideoFit { _zoomed=!_zoomed;[_processing setVideoFitFill:_zoomed];self.playerLayer.videoGravity=_zoomed?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect; _fitButton.accessibilityLabel=_zoomed?@"Вписать видео":@"Заполнить экран";[self showControls]; }
+-(void)applyVideoFit:(BOOL)fill {
+    _zoomed=fill;
+    // The full-screen surface extends behind safe areas; fill crops rather
+    // than stretching and the Metal enhancement path uses the same geometry.
+    [_processing setVideoFitFill:fill];
+    self.playerLayer.videoGravity=fill?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect;
+    NSString* symbol=fill?@"arrow.down.right.and.arrow.up.left":@"arrow.up.left.and.arrow.down.right";
+    [_fitButton setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    _fitButton.accessibilityLabel=fill?@"Вписать видео":@"Заполнить экран";
+    _fitButton.accessibilityValue=fill?@"На весь экран":@"Исходные пропорции";
+}
+-(void)toggleVideoFit {
+    BOOL fill=!_zoomed;
+    NSString* key=_fitLandscape?@"ani.cinema.fill.landscape":@"ani.cinema.fill.portrait";
+    [NSUserDefaults.standardUserDefaults setBool:fill forKey:key];
+    [self applyVideoFit:fill];
+    [self showControls];
+    [self flashMessage:fill?@"На весь экран":@"Вписать видео"];
+}
 @end

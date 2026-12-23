@@ -11,6 +11,13 @@ int main() {
     assert(near(fit.x,0));assert(fit.y>0);
     auto fill=aspectPlacement(1920,1080,1179,2556,true);
     assert(near(fill.scale,2556./1080.));assert(fill.x<0);assert(near(fill.y,0));
+    // Landscape iPhone 14 Pro Max: fill covers the whole wide display,
+    // preserving aspect ratio and cropping the top and bottom equally.
+    auto wideFill=aspectPlacement(1920,1080,2796,1290,true);
+    assert(near(wideFill.scale,2796./1920.));
+    assert(near(wideFill.x,0)&&wideFill.y<0);
+    auto wideFit=aspectPlacement(1920,1080,2796,1290,false);
+    assert(wideFit.x>0&&near(wideFit.y,0));
     // Letterbox is zero for same ratio (4:3 or 16:9).
     auto exact=aspectPlacement(640,480,1280,960,false);
     assert(near(exact.scale,2));assert(near(exact.x,0)&&near(exact.y,0));

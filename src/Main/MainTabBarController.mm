@@ -318,14 +318,35 @@
 }
 -(void)configureHeader:(SearchViewController*)root {
     root.rootBrand=@"Anidelux";
-    UIImageView* avatar=[[UIImageView alloc] initWithImage:AniBrandLogo()];
-    if(!avatar.image)avatar.image=[UIImage systemImageNamed:@"person.crop.circle"];
-    avatar.frame=CGRectMake(0,0,34,34);avatar.tintColor=[AppColorProvider primaryColor];avatar.backgroundColor=[AppColorProvider foregroundColor2];avatar.contentMode=UIViewContentModeScaleAspectFill;avatar.layer.cornerRadius=17;avatar.clipsToBounds=YES;avatar.userInteractionEnabled=YES;avatar.isAccessibilityElement=YES;avatar.accessibilityLabel=@"Anidelux · Мой профиль";avatar.accessibilityTraits=UIAccessibilityTraitButton;
-    [avatar addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openProfile)]];
+    // iOS 26 can replace independently sized navigation items with an
+    // overflow ellipsis when the branded title and filter compete for space.
+    // Keep profile/settings/notifications together as ONE compact item.
+    UIButton* gear=[UIButton buttonWithType:UIButtonTypeSystem];
+    [gear setImage:[UIImage systemImageNamed:@"gearshape"] forState:UIControlStateNormal];
+    gear.accessibilityLabel=@"Настройки";
+    [gear addTarget:self action:@selector(onSettingsBarButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
+    UIButton* bell=[UIButton buttonWithType:UIButtonTypeSystem];
+    [bell setImage:[UIImage systemImageNamed:@"bell"] forState:UIControlStateNormal];
+    bell.accessibilityLabel=@"Уведомления и заявки";
+    [bell addTarget:self action:@selector(openRequests) forControlEvents:UIControlEventTouchUpInside];
+    UIButton* avatar=[UIButton buttonWithType:UIButtonTypeCustom];
+    UIImageView* image=[[UIImageView alloc] initWithImage:AniBrandLogo()?:[UIImage systemImageNamed:@"person.crop.circle"]];
+    image.contentMode=UIViewContentModeScaleAspectFill;image.clipsToBounds=YES;image.layer.cornerRadius=17;
+    image.userInteractionEnabled=NO;image.translatesAutoresizingMaskIntoConstraints=NO;
+    [avatar addSubview:image];
+    [NSLayoutConstraint activateConstraints:@[
+        [image.widthAnchor constraintEqualToConstant:34],[image.heightAnchor constraintEqualToConstant:34],
+        [image.centerXAnchor constraintEqualToAnchor:avatar.centerXAnchor],[image.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor]
+    ]];
+    avatar.accessibilityLabel=@"Мой профиль";avatar.accessibilityHint=@"Нажми для открытия профиля; удерживай для дополнительных действий";
+    [avatar addTarget:self action:@selector(openProfile) forControlEvents:UIControlEventTouchUpInside];
     [avatar addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(profileMenu:)]];
-    UIBarButtonItem* telegram=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"paperplane"] style:UIBarButtonItemStylePlain target:self action:@selector(openCommunityChannel)];
-    telegram.accessibilityLabel=@"Официальный канал Anidelux в Telegram";
-    root.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithCustomView:avatar],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"bell"] style:UIBarButtonItemStylePlain target:self action:@selector(openRequests)],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(onSettingsBarButtonPressed:)],telegram];
+    UIStackView* actions=[[UIStackView alloc] initWithArrangedSubviews:@[gear,bell,avatar]];
+    actions.axis=UILayoutConstraintAxisHorizontal;actions.distribution=UIStackViewDistributionFillEqually;
+    actions.spacing=0;actions.frame=CGRectMake(0,0,132,44);
+    [actions.widthAnchor constraintEqualToConstant:132].active=YES;
+    [actions.heightAnchor constraintEqualToConstant:44].active=YES;
+    root.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithCustomView:actions]];
     if(root==_main_search_view_controller||root==_discover_search_view_controller)root.navigationItem.leftBarButtonItem=root.right_bar_button;
 }
 -(void)openCommunityChannel { AniOpenTelegramChannel(); }
@@ -347,6 +368,7 @@
     [a addAction:[UIAlertAction actionWithTitle:@"Открыть профиль" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self openProfile];}]];
     [a addAction:[UIAlertAction actionWithTitle:@"Мои друзья" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[(UINavigationController*)self.selectedViewController pushViewController:[[ProfileFriendsViewController alloc] initWithProfileID:[self.app_data_controller getMyProfileID] isMyProfile:YES] animated:YES];}]];
     [a addAction:[UIAlertAction actionWithTitle:@"Редактировать" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[(UINavigationController*)self.selectedViewController pushViewController:[SettingsProfileViewController new] animated:YES];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Наш Telegram" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self openCommunityChannel];}]];
     [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:AniAnimationsEnabled() completion:nil];
 }
 -(UIColor*)pillTint {
