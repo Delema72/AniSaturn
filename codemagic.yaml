@@ -48,14 +48,16 @@ workflows:
           [[ -n "$APP" ]]
           test -d "$APP"
           test -f "$APP/AniSaturn"
-          xcrun lipo -verify_arch arm64 "$APP/AniSaturn"
+          xcrun lipo "$APP/AniSaturn" -verify_arch arm64
+          xcrun otool -L "$APP/AniSaturn"
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist"
           mkdir -p Payload
           ditto "$APP" "Payload/AniSaturn.app"
           ditto -c -k --keepParent Payload AniSaturn.ipa
           unzip -tq AniSaturn.ipa
-          unzip -Z1 AniSaturn.ipa | grep -Fx 'Payload/AniSaturn.app/AniSaturn'
+          unzip -Z1 AniSaturn.ipa > ipa-manifest.txt
+          grep -Fx 'Payload/AniSaturn.app/AniSaturn' ipa-manifest.txt
     artifacts:
       - AniSaturn.ipa
       - build.log
