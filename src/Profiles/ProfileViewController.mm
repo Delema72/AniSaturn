@@ -60,7 +60,9 @@
 @property(nonatomic, readonly) NSInteger count;
 @property(nonatomic, retain) UILabel* count_label;
 @property(nonatomic, retain) UILabel* name_label;
+@property(nonatomic, strong) UIImageView* metric_icon;
 
+-(void)setMetricSymbol:(NSString*)symbol;
 -(instancetype)initWithName:(NSString*)name count:(NSInteger)count;
 -(void)setCount:(NSInteger)count;
 @end
@@ -211,15 +213,36 @@
     _name_label.text = _name;
     _name_label.textAlignment = NSTextAlignmentCenter;
     _name_label.userInteractionEnabled = NO;
-    _name_label.font = [UIFont systemFontOfSize:14];
-    
+    _name_label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+    _name_label.adjustsFontForContentSizeCategory = YES;
+    _name_label.adjustsFontSizeToFitWidth = YES;
+    _name_label.minimumScaleFactor = .85;
+    _name_label.numberOfLines = 2;
+    _count_label.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle2]
+        scaledFontForFont:[UIFont monospacedDigitSystemFontOfSize:22 weight:UIFontWeightSemibold]];
+    _count_label.adjustsFontForContentSizeCategory = YES;
+    _count_label.adjustsFontSizeToFitWidth = YES;
+    _count_label.minimumScaleFactor = .75;
+    _metric_icon = [UIImageView new];
+    _metric_icon.contentMode = UIViewContentModeScaleAspectFit;
+    _metric_icon.tintColor = [AppColorProvider primaryColor];
+    _metric_icon.translatesAutoresizingMaskIntoConstraints = NO;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = _name;
+    self.accessibilityValue = [@(_count) stringValue];
+    self.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(11, 6, 11, 6);
+    [self addSubview:_metric_icon];
     [self addSubview:_count_label];
     [self addSubview:_name_label];
     
     _count_label.translatesAutoresizingMaskIntoConstraints = NO;
     _name_label.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
-        [_count_label.topAnchor constraintEqualToAnchor:self.layoutMarginsGuide.topAnchor],
+        [_metric_icon.topAnchor constraintEqualToAnchor:self.layoutMarginsGuide.topAnchor],
+        [_metric_icon.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+        [_metric_icon.widthAnchor constraintEqualToConstant:18],
+        [_metric_icon.heightAnchor constraintEqualToConstant:18],
+        [_count_label.topAnchor constraintEqualToAnchor:_metric_icon.bottomAnchor constant:4],
         [_count_label.leadingAnchor constraintEqualToAnchor:self.layoutMarginsGuide.leadingAnchor],
         [_count_label.trailingAnchor constraintEqualToAnchor:self.layoutMarginsGuide.trailingAnchor],
         
@@ -236,8 +259,13 @@
     _name_label.textColor = [AppColorProvider textSecondaryColor];
 }
 
+-(void)setMetricSymbol:(NSString*)symbol {
+    _metric_icon.image = [UIImage systemImageNamed:symbol];
+}
 -(void)setCount:(NSInteger)count {
+    _count = count;
     _count_label.text = [@(count) stringValue];
+    self.accessibilityValue = _count_label.text;
 }
 
 @end
@@ -263,9 +291,9 @@
 
 -(void)setup {
     _stats_stack_view = [UIStackView new];
-    _stats_stack_view.axis = UILayoutConstraintAxisHorizontal;
-    _stats_stack_view.distribution = UIStackViewDistributionFillEqually;
-    _stats_stack_view.spacing=5;
+    _stats_stack_view.axis = UILayoutConstraintAxisVertical;
+    _stats_stack_view.distribution = UIStackViewDistributionFill;
+    _stats_stack_view.spacing=8;
     _stats_stack_view.alignment = UIStackViewAlignmentFill;
     
     _comment_count_stat_button = [[ProfileStatsButton alloc] initWithName:NSLocalizedString(@"app.profile.stats_block.comment_count.name", "")];
@@ -284,11 +312,21 @@
     [_friend_count_stat_button addTarget:self action:@selector(onFriendsStatButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     _friend_count_stat_button.layer.cornerRadius = 15;
     
+    [_comment_count_stat_button setMetricSymbol:@"bubble.left"];
+    [_video_count_stat_button setMetricSymbol:@"play.rectangle"];
+    [_collection_count_stat_button setMetricSymbol:@"square.stack"];
+    [_friend_count_stat_button setMetricSymbol:@"person.2"];
     [self addSubview:_stats_stack_view];
-    [_stats_stack_view addArrangedSubview:_comment_count_stat_button];
-    [_stats_stack_view addArrangedSubview:_video_count_stat_button];
-    [_stats_stack_view addArrangedSubview:_collection_count_stat_button];
-    [_stats_stack_view addArrangedSubview:_friend_count_stat_button];
+    for(NSArray<ProfileStatsButton*>* items in @[
+        @[_comment_count_stat_button,_video_count_stat_button],
+        @[_collection_count_stat_button,_friend_count_stat_button]
+    ]) {
+        UIStackView* row=[[UIStackView alloc] initWithArrangedSubviews:items];
+        row.axis=UILayoutConstraintAxisHorizontal;
+        row.distribution=UIStackViewDistributionFillEqually;
+        row.spacing=8;
+        [_stats_stack_view addArrangedSubview:row];
+    }
     
     _stats_stack_view.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
@@ -874,17 +912,30 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     
     _avatar_image_view = [LoadableImageView new];
     _avatar_image_view.clipsToBounds = YES;
-    _avatar_image_view.layer.cornerRadius = 53;_avatar_image_view.layer.borderWidth=2;_avatar_image_view.layer.borderColor=[AppColorProvider primaryColor].CGColor;
+    _avatar_image_view.layer.cornerRadius = 43;
+    _avatar_image_view.layer.borderWidth = 2;
     
-    _username_label = [UILabel new];_username_label.font=[UIFont systemFontOfSize:24 weight:UIFontWeightBold];_username_label.textAlignment=NSTextAlignmentCenter;_username_label.numberOfLines=0;
+    _username_label = [UILabel new];
+    _username_label.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle1]
+        scaledFontForFont:[UIFont systemFontOfSize:25 weight:UIFontWeightBold]];
+    _username_label.adjustsFontForContentSizeCategory = YES;
+    _username_label.textAlignment = NSTextAlignmentCenter;
+    _username_label.numberOfLines = 0;
+    _username_label.accessibilityTraits |= UIAccessibilityTraitHeader;
     
     _custom_status_label = [UILabel new];
     _custom_status_label.numberOfLines = 0;
     _custom_status_label.textAlignment = NSTextAlignmentCenter;
+    _custom_status_label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    _custom_status_label.adjustsFontForContentSizeCategory = YES;
     
     NSMutableArray<NSLayoutConstraint*>* optional_constraints = [NSMutableArray arrayWithCapacity:3];
     
     _status_label = [UILabel new];
+    _status_label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    _status_label.adjustsFontForContentSizeCategory = YES;
+    _status_label.textAlignment = NSTextAlignmentCenter;
+    _status_label.numberOfLines = 0;
     
     _stats_view = [ProfileStatsBlockView new];
     _stats_view.delegate = self;
@@ -923,11 +974,61 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _named_sections_view.layoutMargins = UIEdgeInsetsMake(0, 0, 0, 0);
     
     [_scroll_view addSubview:_content_stack_view];
-    [_content_stack_view addArrangedSubview:_avatar_image_view];
-    [_content_stack_view addArrangedSubview:_username_label];
-    [_content_stack_view addArrangedSubview:_custom_status_label];
-    [_content_stack_view addArrangedSubview:_roles_view];
-    [_content_stack_view addArrangedSubview:_status_label];
+    UIView* hero=[UIView new];
+    hero.translatesAutoresizingMaskIntoConstraints=NO;
+    hero.backgroundColor=[AppColorProvider foregroundColor2];
+    hero.layer.cornerRadius=28;
+    hero.layer.cornerCurve=kCACornerCurveContinuous;
+    hero.clipsToBounds=YES;
+    AniSnowView* ambient=[[AniSnowView alloc] initWithFrame:CGRectZero];
+    ambient.translatesAutoresizingMaskIntoConstraints=NO;
+    [hero addSubview:ambient];
+    AniGlassView* material=[[AniGlassView alloc] initWithInteractive:NO];
+    material.translatesAutoresizingMaskIntoConstraints=NO;
+    material.layer.cornerRadius=28;
+    material.userInteractionEnabled=NO;
+    [hero addSubview:material];
+    UIStackView* identity=[[UIStackView alloc] initWithArrangedSubviews:@[
+        _avatar_image_view,_username_label,_status_label,_custom_status_label,_roles_view
+    ]];
+    identity.axis=UILayoutConstraintAxisVertical;
+    identity.alignment=UIStackViewAlignmentCenter;
+    identity.spacing=7;
+    identity.translatesAutoresizingMaskIntoConstraints=NO;
+    [hero addSubview:identity];
+    if(_is_my_profile){
+        UIButton* edit=[UIButton buttonWithType:UIButtonTypeSystem];
+        [edit setImage:[UIImage systemImageNamed:@"pencil"] forState:UIControlStateNormal];
+        edit.accessibilityLabel=NSLocalizedString(@"app.profile.actions.edit_button.title", "");
+        if([edit.accessibilityLabel isEqualToString:@"app.profile.actions.edit_button.title"]) edit.accessibilityLabel=@"Редактировать профиль";
+        edit.tintColor=[AppColorProvider primaryColor];
+        AniStyleCard(edit,20);
+        edit.translatesAutoresizingMaskIntoConstraints=NO;
+        [edit addTarget:self action:@selector(openProfileEditor:) forControlEvents:UIControlEventTouchUpInside];
+        [hero addSubview:edit];
+        [NSLayoutConstraint activateConstraints:@[
+            [edit.topAnchor constraintEqualToAnchor:hero.topAnchor constant:10],
+            [edit.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-12],
+            [edit.widthAnchor constraintEqualToConstant:44],
+            [edit.heightAnchor constraintEqualToConstant:44]
+        ]];
+    }
+    [_content_stack_view addArrangedSubview:hero];
+    [NSLayoutConstraint activateConstraints:@[
+        [hero.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [ambient.topAnchor constraintEqualToAnchor:hero.topAnchor],
+        [ambient.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor],
+        [ambient.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor],
+        [ambient.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor],
+        [material.topAnchor constraintEqualToAnchor:hero.topAnchor],
+        [material.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor],
+        [material.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor],
+        [material.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor],
+        [identity.topAnchor constraintEqualToAnchor:hero.topAnchor constant:18],
+        [identity.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor constant:20],
+        [identity.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-20],
+        [identity.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-18]
+    ]];
     [_content_stack_view addArrangedSubview:_stats_view];
     if(_is_my_profile){
         UIButton* telegram=AniTelegramChannelButton();
@@ -950,6 +1051,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _actions_view.translatesAutoresizingMaskIntoConstraints = NO;
     _named_sections_view.translatesAutoresizingMaskIntoConstraints = NO;
     _roles_view.translatesAutoresizingMaskIntoConstraints = NO;
+    NSLayoutConstraint* profileRolesHeight=[_roles_view.heightAnchor constraintEqualToConstant:42];
+    profileRolesHeight.priority=UILayoutPriorityRequired-1;
     [NSLayoutConstraint activateConstraints:@[
         [_content_stack_view.topAnchor constraintEqualToAnchor:_scroll_view.topAnchor],
         [_content_stack_view.leadingAnchor constraintEqualToAnchor:_scroll_view.leadingAnchor],
@@ -957,14 +1060,14 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [_content_stack_view.widthAnchor constraintEqualToAnchor:_scroll_view.widthAnchor],
         [_content_stack_view.bottomAnchor constraintEqualToAnchor:_scroll_view.bottomAnchor],
         
-        [_avatar_image_view.heightAnchor constraintEqualToConstant:106],
-        [_avatar_image_view.widthAnchor constraintEqualToConstant:106],
+        [_avatar_image_view.heightAnchor constraintEqualToConstant:86],
+        [_avatar_image_view.widthAnchor constraintEqualToConstant:86],
         
-        [_roles_view.heightAnchor constraintEqualToConstant:60],
-        [_roles_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_username_label.widthAnchor constraintLessThanOrEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_custom_status_label.widthAnchor constraintLessThanOrEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_status_label.widthAnchor constraintLessThanOrEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        profileRolesHeight,
+        [_roles_view.widthAnchor constraintEqualToAnchor:identity.widthAnchor],
+        [_username_label.widthAnchor constraintLessThanOrEqualToAnchor:identity.widthAnchor],
+        [_custom_status_label.widthAnchor constraintLessThanOrEqualToAnchor:identity.widthAnchor],
+        [_status_label.widthAnchor constraintLessThanOrEqualToAnchor:identity.widthAnchor],
         [_stats_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_named_sections_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
     ]];
@@ -974,6 +1077,15 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [_avatar_image_view tryLoadImageWithURL:avatar_url];
     
     _is_ui_inited = YES;
+}
+
+-(void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    _avatar_image_view.layer.borderColor = [[[AppColorProvider primaryColor] resolvedColorWithTraitCollection:self.traitCollection] colorWithAlphaComponent:.72].CGColor;
+}
+
+-(void)openProfileEditor:(UIButton*)sender {
+    [self didEditPressedForProfileActionsView:_actions_view];
 }
 
 -(void)preSetupLayout {
@@ -996,9 +1108,12 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [_avatar_image_view tryLoadImageWithURL:avatar_url];
     _username_label.text = TO_NSSTRING(_profile->username);
     _custom_status_label.text = TO_NSSTRING(_profile->status);
+    _custom_status_label.hidden = _custom_status_label.text.length == 0;
     if (_profile->is_online) {
+        _status_label.textColor = [AppColorProvider successColor];
         _status_label.text = NSLocalizedString(@"app.profile.status.online.name", "");
     } else {
+        _status_label.textColor = [AppColorProvider textSecondaryColor];
         _status_label.text = [NSString stringWithFormat:@"%@: %@", NSLocalizedString(@"app.profile.status.offline.start", ""), [NSDateFormatter localizedStringFromDate:anix_time_point_to_nsdate(_profile->last_activity_time) dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]];
     }
     [_stats_view setProfile:_profile];
@@ -1177,7 +1292,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
 }
 
  -(void)didEditPressedForProfileActionsView:(ProfileActionsView *)profile_actions_view {
-    [self.navigationController pushViewController:[SettingsProfileViewController new] animated:YES];
+    [self.navigationController pushViewController:[SettingsProfileViewController new] animated:AniAnimationsEnabled()];
 }
 
 -(void)didMessagePressedForProfileActionsView:(ProfileActionsView *)profile_actions_view {

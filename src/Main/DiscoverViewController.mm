@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "DiscoverViewController.h"
 #import "AniScheduleViewController.h"
+#import "AniYearRecapViewController.h"
 #import "ReleaseViewController.h"
 #import "LibanixartApi.h"
 #import "StringCvt.h"
@@ -27,6 +28,29 @@
 #import "SegmentedPageViewController.h"
 #import "NamedSectionView.h"
 #import "ReleasesPopularPageViewController.h"
+
+// Recap is an entry to actual account history, not promotional sample statistics.
+static UIButton* AniDiscoverYearBanner(id target, SEL action){
+    UIButton* button=[UIButton buttonWithType:UIButtonTypeCustom];
+    button.accessibilityLabel=@"Твои итоги 2026";button.accessibilityHint=@"Открыть статистику аниме за год";
+    button.layer.cornerRadius=25;button.layer.cornerCurve=kCACornerCurveContinuous;button.clipsToBounds=YES;
+    AniGlassView* glass=[[AniGlassView alloc] initWithInteractive:NO];glass.userInteractionEnabled=NO;glass.translatesAutoresizingMaskIntoConstraints=NO;glass.clipsToBounds=YES;glass.layer.cornerRadius=25;
+    UIView* pad=[UIView new];pad.backgroundColor=[[AppColorProvider primaryColor] colorWithAlphaComponent:.15];pad.layer.cornerRadius=17;pad.translatesAutoresizingMaskIntoConstraints=NO;pad.userInteractionEnabled=NO;
+    UIImageView* symbol=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:25 weight:UIImageSymbolWeightMedium]]];symbol.contentMode=UIViewContentModeCenter;symbol.tintColor=[AppColorProvider primaryColor];symbol.translatesAutoresizingMaskIntoConstraints=NO;
+    UILabel* title=[UILabel new];title.text=@"Твои итоги 2026";title.font=[UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];title.adjustsFontForContentSizeCategory=YES;title.textColor=[AppColorProvider textColor];title.numberOfLines=1;
+    UILabel* detail=[UILabel new];detail.text=@"Твой год в аниме";detail.font=[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];detail.adjustsFontForContentSizeCategory=YES;detail.textColor=[AppColorProvider textSecondaryColor];detail.numberOfLines=2;
+    UIStackView* labels=[[UIStackView alloc] initWithArrangedSubviews:@[title,detail]];labels.axis=UILayoutConstraintAxisVertical;labels.spacing=4;labels.translatesAutoresizingMaskIntoConstraints=NO;labels.userInteractionEnabled=NO;
+    UIImageView* arrow=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold]]];arrow.tintColor=[AppColorProvider primaryColor];arrow.contentMode=UIViewContentModeCenter;arrow.translatesAutoresizingMaskIntoConstraints=NO;arrow.userInteractionEnabled=NO;
+    [button addSubview:glass];[button addSubview:pad];[pad addSubview:symbol];[button addSubview:labels];[button addSubview:arrow];
+    [NSLayoutConstraint activateConstraints:@[
+        [glass.topAnchor constraintEqualToAnchor:button.topAnchor],[glass.bottomAnchor constraintEqualToAnchor:button.bottomAnchor],[glass.leadingAnchor constraintEqualToAnchor:button.leadingAnchor],[glass.trailingAnchor constraintEqualToAnchor:button.trailingAnchor],
+        [pad.leadingAnchor constraintEqualToAnchor:button.leadingAnchor constant:14],[pad.centerYAnchor constraintEqualToAnchor:button.centerYAnchor],[pad.widthAnchor constraintEqualToConstant:48],[pad.heightAnchor constraintEqualToConstant:48],
+        [symbol.centerXAnchor constraintEqualToAnchor:pad.centerXAnchor],[symbol.centerYAnchor constraintEqualToAnchor:pad.centerYAnchor],
+        [arrow.centerYAnchor constraintEqualToAnchor:button.centerYAnchor],[arrow.trailingAnchor constraintEqualToAnchor:button.trailingAnchor constant:-16],[arrow.widthAnchor constraintEqualToConstant:20],[arrow.heightAnchor constraintEqualToConstant:20],
+        [labels.leadingAnchor constraintEqualToAnchor:pad.trailingAnchor constant:12],[labels.trailingAnchor constraintEqualToAnchor:arrow.leadingAnchor constant:-8],[labels.topAnchor constraintGreaterThanOrEqualToAnchor:button.topAnchor constant:12],[labels.bottomAnchor constraintLessThanOrEqualToAnchor:button.bottomAnchor constant:-12],[labels.centerYAnchor constraintEqualToAnchor:button.centerYAnchor]
+    ]];
+    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];return button;
+}
 
 @class DiscoverInterestingView;
 @class DiscoverOptionsView;
@@ -73,9 +97,12 @@
 @interface DiscoverOptionsCollectionViewCell : UICollectionViewCell
 @property(nonatomic, retain) UILabel* name_label;
 @property(nonatomic, retain) UIImageView* image_view;
-
+@property(nonatomic,strong) AniGlassView* tileGlass;
+@property(nonatomic,strong) UIView* symbolPad;
+@property(nonatomic,strong) UILabel* detailLabel;
+@property(nonatomic,strong) UIImageView* chevron;
 +(NSString*)getIdentifier;
-
+-(void)setDetail:(NSString*)detail;
 -(void)setName:(NSString*)name;
 -(void)setImage:(UIImage *)image;
 @end
@@ -281,63 +308,49 @@
 @end
 
 @implementation DiscoverOptionsCollectionViewCell
-
-+(NSString*)getIdentifier {
-    return @"DiscoverOptionsCollectionViewCell";
-}
-
--(instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    
-    [self setup];
-    [self setupLayout];
-    
++(NSString*)getIdentifier{return @"DiscoverOptionsCollectionViewCell";}
+-(instancetype)initWithFrame:(CGRect)frame{
+    self=[super initWithFrame:frame];if(!self)return nil;
+    self.layer.cornerRadius=24;self.layer.cornerCurve=kCACornerCurveContinuous;self.clipsToBounds=YES;
+    self.contentView.clipsToBounds=YES;
+    self.isAccessibilityElement=YES;self.accessibilityTraits=UIAccessibilityTraitButton;
+    _tileGlass=[[AniGlassView alloc] initWithInteractive:NO];_tileGlass.userInteractionEnabled=NO;
+    _tileGlass.clipsToBounds=YES;_tileGlass.layer.cornerRadius=24;_tileGlass.layer.cornerCurve=kCACornerCurveContinuous;
+    _symbolPad=[UIView new];_symbolPad.clipsToBounds=YES;_symbolPad.layer.cornerRadius=14;_symbolPad.layer.cornerCurve=kCACornerCurveContinuous;
+    _image_view=[UIImageView new];_image_view.contentMode=UIViewContentModeScaleAspectFit;
+    _chevron=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]]];
+    _chevron.contentMode=UIViewContentModeCenter;
+    _name_label=[UILabel new];_name_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];_name_label.adjustsFontForContentSizeCategory=YES;_name_label.numberOfLines=1;_name_label.adjustsFontSizeToFitWidth=YES;_name_label.minimumScaleFactor=.8;
+    _detailLabel=[UILabel new];_detailLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];_detailLabel.adjustsFontForContentSizeCategory=YES;_detailLabel.numberOfLines=1;_detailLabel.adjustsFontSizeToFitWidth=YES;_detailLabel.minimumScaleFactor=.8;
+    for(UIView* v in @[_tileGlass,_symbolPad,_image_view,_chevron,_name_label,_detailLabel]){v.translatesAutoresizingMaskIntoConstraints=NO;[self.contentView addSubview:v];}
+    [NSLayoutConstraint activateConstraints:@[
+        [_tileGlass.topAnchor constraintEqualToAnchor:self.contentView.topAnchor],[_tileGlass.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor],[_tileGlass.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],[_tileGlass.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
+        [_symbolPad.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:11],[_symbolPad.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:12],[_symbolPad.widthAnchor constraintEqualToConstant:34],[_symbolPad.heightAnchor constraintEqualToConstant:34],
+        [_image_view.centerXAnchor constraintEqualToAnchor:_symbolPad.centerXAnchor],[_image_view.centerYAnchor constraintEqualToAnchor:_symbolPad.centerYAnchor],[_image_view.widthAnchor constraintEqualToConstant:21],[_image_view.heightAnchor constraintEqualToConstant:21],
+        [_chevron.centerYAnchor constraintEqualToAnchor:_symbolPad.centerYAnchor],[_chevron.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-12],[_chevron.widthAnchor constraintEqualToConstant:18],[_chevron.heightAnchor constraintEqualToConstant:18],
+        [_name_label.topAnchor constraintEqualToAnchor:_symbolPad.bottomAnchor constant:7],[_name_label.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:12],[_name_label.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-12],
+        [_detailLabel.topAnchor constraintEqualToAnchor:_name_label.bottomAnchor constant:2],[_detailLabel.leadingAnchor constraintEqualToAnchor:_name_label.leadingAnchor],[_detailLabel.trailingAnchor constraintEqualToAnchor:_name_label.trailingAnchor],[_detailLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-9]
+    ]];
+    [self applyTilePalette];
     return self;
 }
-
--(void)setup {
-    self.layer.cornerRadius = 22;self.layer.cornerCurve=kCACornerCurveContinuous;
-    self.clipsToBounds = YES;
-    
-    _image_view = [UIImageView new];
-    
-    _name_label = [UILabel new];
-    
-    [self addSubview:_image_view];
-    [self addSubview:_name_label];
-    
-    _image_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _name_label.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [_image_view.topAnchor constraintGreaterThanOrEqualToAnchor:self.layoutMarginsGuide.topAnchor],
-        [_image_view.leadingAnchor constraintEqualToAnchor:self.layoutMarginsGuide.leadingAnchor],
-        [_image_view.heightAnchor constraintEqualToAnchor:self.layoutMarginsGuide.heightAnchor multiplier:0.8],
-        [_image_view.widthAnchor constraintEqualToAnchor:self.layoutMarginsGuide.heightAnchor multiplier:0.8],
-        [_image_view.centerYAnchor constraintEqualToAnchor:self.layoutMarginsGuide.centerYAnchor],
-        [_image_view.bottomAnchor constraintLessThanOrEqualToAnchor:self.layoutMarginsGuide.bottomAnchor],
-        
-        [_name_label.topAnchor constraintEqualToAnchor:self.layoutMarginsGuide.topAnchor],
-        [_name_label.leadingAnchor constraintEqualToAnchor:_image_view.trailingAnchor constant:5],
-        [_name_label.trailingAnchor constraintLessThanOrEqualToAnchor:self.layoutMarginsGuide.trailingAnchor],
-        [_name_label.bottomAnchor constraintEqualToAnchor:self.layoutMarginsGuide.bottomAnchor]
-    ]];
+-(void)applyTilePalette{
+    self.backgroundColor=UIColor.clearColor;
+    _symbolPad.backgroundColor=[[AppColorProvider primaryColor] colorWithAlphaComponent:.15];
+    _image_view.tintColor=[AppColorProvider primaryColor];_chevron.tintColor=[AppColorProvider textSecondaryColor];
+    _name_label.textColor=[AppColorProvider textColor];_detailLabel.textColor=[AppColorProvider textSecondaryColor];
+    [_tileGlass refreshGlass];
 }
-
--(void)setupLayout {
-    AniStyleCard(self,22);
-    _image_view.tintColor = [AppColorProvider primaryColor];
-    _name_label.textColor = [AppColorProvider textColor];
+-(void)traitCollectionDidChange:(UITraitCollection*)previous{[super traitCollectionDidChange:previous];[self applyTilePalette];}
+-(void)setHighlighted:(BOOL)highlighted{
+    [super setHighlighted:highlighted];
+    void(^changes)(void)=^{self.contentView.transform=highlighted?CGAffineTransformMakeScale(.97,.97):CGAffineTransformIdentity;self.contentView.alpha=highlighted?.86:1;};
+    if(AniAnimationsEnabled())[UIView animateWithDuration:AniMotionDuration(.16) delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:changes completion:nil];else changes();
 }
-
--(void)setName:(NSString *)name {
-    _name_label.text = name;
-    [_name_label sizeToFit];
-}
-
--(void)setImage:(UIImage*)image {
-    _image_view.image = image;
-}
-
+-(void)prepareForReuse{[super prepareForReuse];self.contentView.transform=CGAffineTransformIdentity;self.contentView.alpha=1;[self applyTilePalette];}
+-(void)setName:(NSString*)name{_name_label.text=name;self.accessibilityLabel=name;}
+-(void)setDetail:(NSString*)detail{_detailLabel.text=detail;self.accessibilityHint=detail;}
+-(void)setImage:(UIImage*)image{_image_view.image=image;}
 @end
 
 @implementation DiscoverOptionsView
@@ -354,17 +367,19 @@
 -(void)setup {
     UICollectionViewFlowLayout* layout = [UICollectionViewFlowLayout new];
     layout.scrollDirection = UICollectionViewScrollDirectionVertical;
-    layout.sectionInset = UIEdgeInsetsMake(10, 12, 5, 12);
-    layout.minimumLineSpacing = 18;
+    layout.sectionInset = UIEdgeInsetsMake(5, 1, 5, 1);
+    layout.minimumLineSpacing = 9;
+    layout.minimumInteritemSpacing = 9;
     _options_collection_view = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:layout];;
     [_options_collection_view registerClass:DiscoverOptionsCollectionViewCell.class forCellWithReuseIdentifier:[DiscoverOptionsCollectionViewCell getIdentifier]];;
     _options_collection_view.dataSource = self;
     _options_collection_view.delegate = self;
-    
+    _options_collection_view.scrollEnabled=NO;
+    _options_collection_view.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
     [self addSubview:_options_collection_view];
     
     _options_collection_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _height_constraint = [_options_collection_view.heightAnchor constraintEqualToConstant:120];
+    _height_constraint = [_options_collection_view.heightAnchor constraintEqualToConstant:219];
     [NSLayoutConstraint activateConstraints:@[
         [_options_collection_view.topAnchor constraintEqualToAnchor:self.layoutMarginsGuide.topAnchor],
         [_options_collection_view.leadingAnchor constraintEqualToAnchor:self.layoutMarginsGuide.leadingAnchor],
@@ -380,7 +395,9 @@
 
 -(void)layoutSubviews {
     [super layoutSubviews];
-    _height_constraint.constant = _options_collection_view.contentSize.height;
+    CGFloat row=MAX(100, 100 + ([UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].lineHeight-18) + ([UIFont preferredFontForTextStyle:UIFontTextStyleCaption1].lineHeight-14));
+    CGFloat wanted=2*row+19;
+    if(ABS(_height_constraint.constant-wanted)>.5){_height_constraint.constant=wanted;[_options_collection_view.collectionViewLayout invalidateLayout];}
 }
 
 -(NSInteger)collectionView:(UICollectionView *)collection_view numberOfItemsInSection:(NSInteger)section {
@@ -388,7 +405,8 @@
 }
 
 -(CGSize)collectionView:(UICollectionView *)collection_view layout:(UICollectionViewLayout *)collection_view_layout sizeForItemAtIndexPath:(NSIndexPath *)index_path {
-    return CGSizeMake(collection_view.frame.size.width / 2 - 30, 50);
+    CGFloat row=MAX(100, 100 + ([UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].lineHeight-18) + ([UIFont preferredFontForTextStyle:UIFontTextStyleCaption1].lineHeight-14));
+    return CGSizeMake(MAX(44,floor((collection_view.bounds.size.width-11)/2.0)),row);
 }
 
 -(UICollectionViewCell*)collectionView:(UICollectionView *)collection_view cellForItemAtIndexPath:(NSIndexPath *)index_path {
@@ -398,23 +416,23 @@
     switch (index) {
         case 0:
             [cell setName:NSLocalizedString(@"app.discover.popular", "")];
-            [cell setImage:[UIImage systemImageNamed:@"flame"]];
+            [cell setImage:[UIImage systemImageNamed:@"flame.fill"]];[cell setDetail:@"В тренде"];
             break;
         case 1:
             [cell setName:NSLocalizedString(@"app.discover.schedule", "")];
-            [cell setImage:[UIImage systemImageNamed:@"calendar"]];
+            [cell setImage:[UIImage systemImageNamed:@"calendar"]];[cell setDetail:@"Новые серии"];
             break;
         case 2:
             [cell setName:NSLocalizedString(@"app.discover.collections", "")];
-            [cell setImage:[UIImage systemImageNamed:@"rectangle.stack"]];
+            [cell setImage:[UIImage systemImageNamed:@"rectangle.stack"]];[cell setDetail:@"Подборки"];
             break;
         case 3:
             [cell setName:NSLocalizedString(@"app.discover.random", "")];
-            [cell setImage:[UIImage systemImageNamed:@"shuffle"]];
+            [cell setImage:[UIImage systemImageNamed:@"shuffle"]];[cell setDetail:@"Найти новое"];
             break;
         default:
             [cell setName:nil];
-            [cell setImage:nil];
+            [cell setImage:nil];[cell setDetail:nil];
     }
 
     return cell;
@@ -534,6 +552,8 @@
         [weakSelf.navigationController pushViewController:[[FilterViewController alloc] initWithRecommendationPreferences] animated:YES];
     }];
     _recommendationHeader.translatesAutoresizingMaskIntoConstraints=NO;
+    UIButton* recap=AniDiscoverYearBanner(self,@selector(openYearRecap));recap.translatesAutoresizingMaskIntoConstraints=NO;
+    [_content_stack_view addArrangedSubview:recap];
     [_content_stack_view addArrangedSubview:_recommendationHeader];
     [_content_stack_view addArrangedSubview:_recomended_section_view];
     UIButton* telegram=AniTelegramChannelButton();
@@ -570,6 +590,8 @@
         [_interesting_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_interesting_view.heightAnchor constraintEqualToConstant:200],
         [_options_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [recap.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [recap.heightAnchor constraintGreaterThanOrEqualToConstant:82],
         [_recommendationHeader.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_recomended_section_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_recomended_section_view.heightAnchor constraintEqualToConstant:290],
@@ -629,6 +651,7 @@
     self.view.backgroundColor = [AppColorProvider backgroundColor];
 }
 
+-(void)openYearRecap{[self.navigationController pushViewController:[AniYearRecapViewController new] animated:YES];}
 -(IBAction)onFilterBarButtonPressed:(UIBarButtonItem*)sender {
     [self.navigationController pushViewController:[FilterViewController new] animated:YES];
 }
