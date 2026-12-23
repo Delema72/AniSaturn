@@ -8,6 +8,16 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
+typedef NS_ENUM(NSInteger, AniColorPalette) {
+    AniColorPaletteViolet, AniColorPaletteMidnight, AniColorPaletteFrost,
+    AniColorPaletteSakura, AniColorPaletteEmerald, AniColorPaletteCount
+};
+FOUNDATION_EXPORT AniColorPalette AniCurrentColorPalette(void);
+FOUNDATION_EXPORT void AniSetColorPalette(AniColorPalette palette);
+FOUNDATION_EXPORT NSString* AniColorPaletteName(AniColorPalette palette);
+FOUNDATION_EXPORT NSArray<UIColor*>* AniColorPalettePreview(AniColorPalette palette, UIUserInterfaceStyle style);
+FOUNDATION_EXPORT UIColor* AniColorPaletteGlow(void);
+
 @protocol AppColorTheme
 -(UIColor*)backgroundColor;
 -(UIColor*)foregroundColor1;

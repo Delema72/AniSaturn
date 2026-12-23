@@ -26,6 +26,7 @@
 #import "ReleaseRelatedTableViewController.h"
 #import "ReleasesViewController.h"
 #import <QuartzCore/QuartzCore.h>
+#import <CoreImage/CoreImage.h>
 
 // A restrained poster-colour wash gives each release its own atmosphere.
 // Sample the already-loaded poster locally; no second image request.
@@ -38,9 +39,36 @@
 }
 @end
 @interface AniReleaseAtmosphereView : UIView
+@property(nonatomic,strong) UIImageView* blurredArt;
+@property(nonatomic,strong) CAGradientLayer* artFade;
+-(void)setPoster:(UIImage*)poster;
 @end
 @implementation AniReleaseAtmosphereView
 +(Class)layerClass{return CAGradientLayer.class;}
+-(instancetype)init{
+    self=[super init];if(!self)return nil;
+    self.userInteractionEnabled=NO;self.clipsToBounds=YES;
+    _blurredArt=[UIImageView new];_blurredArt.contentMode=UIViewContentModeScaleAspectFill;_blurredArt.clipsToBounds=YES;
+    _blurredArt.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[self addSubview:_blurredArt];
+    _artFade=[CAGradientLayer layer];_artFade.colors=@[(id)UIColor.blackColor.CGColor,(id)[UIColor.blackColor colorWithAlphaComponent:.85].CGColor,(id)[UIColor.blackColor colorWithAlphaComponent:0].CGColor];
+    _artFade.locations=@[@0,@.35,@1];_artFade.startPoint=CGPointMake(.5,0);_artFade.endPoint=CGPointMake(.5,1);
+    _blurredArt.layer.mask=_artFade;return self;
+}
+-(void)layoutSubviews{[super layoutSubviews];_blurredArt.frame=self.bounds;[CATransaction begin];[CATransaction setDisableActions:YES];_artFade.frame=_blurredArt.bounds;[CATransaction commit];}
+-(void)setPoster:(UIImage*)poster{
+    if(!poster.CGImage){_blurredArt.image=nil;return;}
+    // Work on a small copy, not a full-resolution image or an extra request.
+    CGFloat longest=MAX(poster.size.width,poster.size.height);if(longest<=0)return;
+    CGSize size=CGSizeMake(MAX(1,poster.size.width*220/longest),MAX(1,poster.size.height*220/longest));
+    UIGraphicsImageRendererFormat* format=[UIGraphicsImageRendererFormat defaultFormat];format.scale=1;
+    UIGraphicsImageRenderer* render=[[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+    UIImage* thumbnail=[render imageWithActions:^(UIGraphicsImageRendererContext* c){[poster drawInRect:CGRectMake(0,0,size.width,size.height)];}];
+    CIImage* input=[CIImage imageWithCGImage:thumbnail.CGImage];if(!input)return;
+    CIImage* blurred=[[input imageByClampingToExtent] imageByApplyingFilter:@"CIGaussianBlur" withInputParameters:@{kCIInputRadiusKey:@18}];
+    static CIContext* context;static dispatch_once_t once;dispatch_once(&once,^{context=[CIContext contextWithOptions:nil];});
+    CGImageRef result=[context createCGImage:blurred fromRect:input.extent];
+    if(result){_blurredArt.image=[UIImage imageWithCGImage:result];CGImageRelease(result);}
+}
 @end
 static UIColor* AniPosterAverage(UIImage* image){
     if(!image.CGImage)return nil;
@@ -184,7 +212,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 
 @end
 
-@interface ReleaseViewController () <ReleaseRatingViewDelegate, ReleaseVideoBlocksViewDelegate, ReleasePreviewViewDelegate, ReleaseRelatedViewDelegate, CommentsTableViewControllerDelegate, LoadableViewDelegate> {
+@interface ReleaseViewController () <ReleaseRatingViewDelegate, ReleaseVideoBlocksViewDelegate, ReleasePreviewViewDelegate, ReleaseRelatedViewDelegate, CommentsTableViewControllerDelegate, LoadableViewDelegate, UIScrollViewDelegate> {
     anixart::Release::Ptr _release;
 }
 @property(nonatomic, retain) LibanixartApi* api_proxy;
@@ -200,6 +228,8 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 
 @property(nonatomic, retain) AniReleasePosterView* release_image_view;
 @property(nonatomic,strong) AniReleaseAtmosphereView* atmosphere;
+@property(nonatomic,strong) NSLayoutConstraint* atmosphereHeight;
+@property(nonatomic,strong) NSURL* posterURL;
 @property(nonatomic,strong) UIColor* posterAccent;
 @property(nonatomic,strong) UIView* noteCard;
 @property(nonatomic, retain) UILabel* title_label;
@@ -848,7 +878,14 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 }
 
 -(void)preSetup {
+    self.edgesForExtendedLayout=UIRectEdgeAll;self.extendedLayoutIncludesOpaqueBars=YES;
+    self.navigationItem.largeTitleDisplayMode=UINavigationItemLargeTitleDisplayModeNever;
+    [self configureReleaseNavigation];
     _scroll_view = [UIScrollView new];
+    _scroll_view.delegate=self;
+    // Keep exactly one safe-area inset while the atmosphere reaches edge to edge.
+    _scroll_view.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    _scroll_view.automaticallyAdjustsScrollIndicatorInsets=NO;
     
     _loading_view = [LoadableView new];
     _loading_view.delegate = self;
@@ -885,20 +922,21 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     _content_stack_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14, 16, 24, 16);
     _content_stack_view.layoutMarginsRelativeArrangement=YES;
 
-    _atmosphere=[AniReleaseAtmosphereView new];_atmosphere.userInteractionEnabled=NO;
-    _atmosphere.translatesAutoresizingMaskIntoConstraints=NO;[_scroll_view addSubview:_atmosphere];
+    _atmosphere=[AniReleaseAtmosphereView new];
+    _atmosphere.translatesAutoresizingMaskIntoConstraints=NO;[self.view insertSubview:_atmosphere belowSubview:_scroll_view];
+    _atmosphereHeight=[_atmosphere.heightAnchor constraintEqualToConstant:640];
     [NSLayoutConstraint activateConstraints:@[
-        [_atmosphere.topAnchor constraintEqualToAnchor:_scroll_view.contentLayoutGuide.topAnchor],
-        [_atmosphere.leadingAnchor constraintEqualToAnchor:_scroll_view.frameLayoutGuide.leadingAnchor],
-        [_atmosphere.trailingAnchor constraintEqualToAnchor:_scroll_view.frameLayoutGuide.trailingAnchor],
-        [_atmosphere.heightAnchor constraintEqualToConstant:560]
+        [_atmosphere.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_atmosphere.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_atmosphere.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        _atmosphereHeight
     ]];
     [self updateAtmosphere];
 
     _release_image_view = [AniReleasePosterView new];
     _release_image_view.posterChanged=^(UIImage* poster){
         ReleaseViewController* owner=weak_self;if(!owner||!poster)return;
-        owner.posterAccent=AniPosterAverage(poster);[owner updateAtmosphere];
+        owner.posterAccent=AniPosterAverage(poster);[owner.atmosphere setPoster:poster];[owner updateAtmosphere];
     };
     _release_image_view.layer.cornerRadius = 28.0;
     _release_image_view.layer.cornerCurve=kCACornerCurveContinuous;
@@ -1070,8 +1108,6 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
         [named_section.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active = YES;
     }
     
-    [self refresh];
-    
     _content_stack_view.translatesAutoresizingMaskIntoConstraints = NO;
     _release_image_view.translatesAutoresizingMaskIntoConstraints = NO;
     _title_label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1120,14 +1156,51 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     if(!_atmosphere)return;
     UIColor* base=[[AppColorProvider backgroundColor] resolvedColorWithTraitCollection:self.traitCollection];
     UIColor* sampled=_posterAccent?:[[AppColorProvider foregroundColor2] resolvedColorWithTraitCollection:self.traitCollection];
-    CGFloat mix=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight?.23:.48;
+    BOOL light=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight;
+    CGFloat mix=light?.30:.58;
     UIColor* colored=AniBlendColor(base,sampled,mix);
     CAGradientLayer* gradient=(CAGradientLayer*)_atmosphere.layer;
-    gradient.colors=@[(id)colored.CGColor,(id)AniBlendColor(base,sampled,mix*.66).CGColor,(id)base.CGColor];
-    gradient.locations=@[@0,@.42,@1];gradient.startPoint=CGPointMake(.5,0);gradient.endPoint=CGPointMake(.5,1);
+    gradient.colors=@[(id)colored.CGColor,(id)AniBlendColor(base,sampled,mix*.90).CGColor,(id)AniBlendColor(base,sampled,mix*.35).CGColor,(id)base.CGColor];
+    gradient.locations=@[@0,@.38,@.68,@1];gradient.startPoint=CGPointMake(.5,0);gradient.endPoint=CGPointMake(.5,1);
+    _atmosphere.blurredArt.alpha=AniReduceTransparency()?0:(light?.16:.36);
+}
+-(void)configureReleaseNavigation{
+    UINavigationBarAppearance* edge=[UINavigationBarAppearance new];[edge configureWithTransparentBackground];
+    edge.shadowColor=UIColor.clearColor;
+    edge.titleTextAttributes=@{NSForegroundColorAttributeName:[AppColorProvider textColor],NSFontAttributeName:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]};
+    UINavigationBarAppearance* scrolled=[edge copy];
+    if(AniReduceTransparency()){
+        [scrolled configureWithOpaqueBackground];scrolled.backgroundColor=[AppColorProvider backgroundColor];
+    }else{
+        scrolled.backgroundEffect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
+        scrolled.backgroundColor=[[AppColorProvider backgroundColor] colorWithAlphaComponent:.12];
+    }
+    scrolled.shadowColor=UIColor.clearColor;scrolled.titleTextAttributes=edge.titleTextAttributes;
+    // Item-specific appearance: no change to the navigation bar for other screens.
+    self.navigationItem.scrollEdgeAppearance=edge;self.navigationItem.standardAppearance=scrolled;self.navigationItem.compactAppearance=scrolled;
+    if(@available(iOS 15.0,*))self.navigationItem.compactScrollEdgeAppearance=edge;
+}
+-(void)viewDidLayoutSubviews{
+    [super viewDidLayoutSubviews];
+    UIEdgeInsets safe=self.view.safeAreaInsets, old=_scroll_view.contentInset;
+    UIEdgeInsets inset=UIEdgeInsetsMake(safe.top,0,safe.bottom,0);
+    if(!UIEdgeInsetsEqualToEdgeInsets(old,inset)){
+        CGPoint offset=_scroll_view.contentOffset;offset.y-=inset.top-old.top;
+        _scroll_view.contentInset=inset;_scroll_view.scrollIndicatorInsets=inset;
+        [_scroll_view setContentOffset:offset animated:NO];
+    }
+    _atmosphereHeight.constant=MAX(550,safe.top+525);
+    [self scrollViewDidScroll:_scroll_view];
+}
+-(void)scrollViewDidScroll:(UIScrollView*)scroll{
+    if(scroll!=_scroll_view||!_atmosphere)return;
+    CGFloat offset=MAX(0,scroll.contentOffset.y+scroll.contentInset.top);
+    // Keep the poster wash behind the navigation/status region during rebound;
+    // then slide the same fade off-screen with its content.
+    _atmosphere.transform=CGAffineTransformMakeTranslation(0,-MIN(offset,_atmosphereHeight.constant));
 }
 -(void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection{
-    [super traitCollectionDidChange:previousTraitCollection];[self updateAtmosphere];
+    [super traitCollectionDidChange:previousTraitCollection];[self updateAtmosphere];[self configureReleaseNavigation];
 }
 -(void)preSetupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
@@ -1144,8 +1217,9 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     AniStyleCard(_bookmark_button,21);
     _bookmark_button.tintColor = [AppColorProvider primaryColor];
     [_bookmark_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
-    _play_button.backgroundColor = [AppColorProvider primaryColor];
     [_play_button setTitleColor:[UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){return t.userInterfaceStyle==UIUserInterfaceStyleDark?UIColor.blackColor:UIColor.whiteColor;}] forState:UIControlStateNormal];
+    [_play_button setTitleColor:[AppColorProvider textSecondaryColor] forState:UIControlStateDisabled];
+    [self updateContinueButton];
     _note_label.textColor = [AppColorProvider textColor];
 }
 
@@ -1178,13 +1252,19 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 
 -(void)updateContinueButton{
  if(!_release||!_play_button)return;
+ BOOL available=_release->episodes_released>0;
+ _play_button.enabled=available;
+ _play_button.backgroundColor=available?[AppColorProvider primaryColor]:[AppColorProvider foregroundColor2];
+ _play_button.accessibilityHint=available?nil:@"Пока нет вышедших серий";
+ if(!available){[_play_button setTitle:@"Скоро" forState:UIControlStateNormal];[_play_button setTitle:@"Скоро" forState:UIControlStateDisabled];return;}
+ [_play_button setTitle:nil forState:UIControlStateDisabled];
  [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.resume.enabled":@YES,@"ani.remember.voice":@YES}];
  NSDictionary* recent=[PlayerController recentWatchForRelease:_release->id];
  if(recent&&[NSUserDefaults.standardUserDefaults boolForKey:@"ani.resume.enabled"]){
     NSString* ep=recent[@"episode"]?:@"серию";[_play_button setTitle:[NSString stringWithFormat:@"Продолжить · %@",ep] forState:UIControlStateNormal];
  }else [_play_button setTitle:NSLocalizedString(@"app.release.play_button.title", "") forState:UIControlStateNormal];
 }
--(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self updateContinueButton];[self updateAtmosphere];}
+-(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self configureReleaseNavigation];[self updateContinueButton];[self updateAtmosphere];}
 -(void)refresh {
     [self updateContinueButton];
     self.navigationItem.title = TO_NSSTRING(_release->title_ru);
@@ -1251,7 +1331,11 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
         [_comments_view_controller setDataProvider:comments_data_provider];
     }
     
-    [_release_image_view tryLoadImageWithURL:[NSURL URLWithString:TO_NSSTRING(_release->image_url)]];
+    NSURL* poster=[NSURL URLWithString:TO_NSSTRING(_release->image_url)];
+    if(![_posterURL isEqual:poster]||!_release_image_view.image){
+        if(![_posterURL isEqual:poster]){_posterAccent=nil;[_atmosphere setPoster:nil];[self updateAtmosphere];}
+        _posterURL=poster;[_release_image_view tryLoadImageWithURL:poster];
+    }
 }
 
 -(void)updateBookmarkButton {
@@ -1319,6 +1403,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 }
 
 -(void)onReleaseLoaded:(BOOL)errored {
+    errored=errored||!_release;
     [_loading_view endLoadingWithErrored:errored];
     if (_refresh_control.refreshing) {
         [_refresh_control endRefreshing];
@@ -1349,6 +1434,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 }
 
 -(IBAction)onPlayButtonPressed:(UIButton*)sender {
+    if(!_release||_release->episodes_released<=0)return;
     NSDictionary* record=[PlayerController recentWatchForRelease:_release->id];
     BOOL resume=record&&[NSUserDefaults.standardUserDefaults boolForKey:@"ani.resume.enabled"];
     BOOL remember=record&&[NSUserDefaults.standardUserDefaults boolForKey:@"ani.remember.voice"];

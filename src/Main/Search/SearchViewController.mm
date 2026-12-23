@@ -19,6 +19,7 @@
 @property(nonatomic,strong) NSArray<UIBarButtonItem*>* originalRight;
 @property(nonatomic,strong) NSArray<UIBarButtonItem*>* originalLeft;
 @property(nonatomic) BOOL searching;
+@property(nonatomic,strong) AniSnowView* headerAmbient;
 
 @end
 
@@ -66,6 +67,21 @@
     ]];
     
     [_content_view_controller didMoveToParentViewController:self];
+    // Native theme decoration is confined to the header; the touch-through
+    // layer never covers search controls or the deeper reading viewport.
+    if(_rootBrand.length){
+        _headerAmbient=[[AniSnowView alloc] initWithFrame:CGRectZero];
+        _headerAmbient.translatesAutoresizingMaskIntoConstraints=NO;
+        _headerAmbient.alpha=.27;_headerAmbient.userInteractionEnabled=NO;
+        _headerAmbient.accessibilityElementsHidden=YES;
+        [self.view addSubview:_headerAmbient];
+        [NSLayoutConstraint activateConstraints:@[
+            [_headerAmbient.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+            [_headerAmbient.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [_headerAmbient.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [_headerAmbient.heightAnchor constraintEqualToConstant:140]
+        ]];
+    }
 }
 -(void)setupLayout {
     self.view.backgroundColor=[AppColorProvider backgroundColor];
@@ -73,8 +89,35 @@
 }
 -(void)onDesignChanged:(NSNotification*)n{if(_rootBrand.length&&!_searching)[self showBrand];}
 
--(void)showBrand{
-    UILabel* label=[UILabel new];label.text=AniWinterEnabled()?@"Anidelux ❄":(_rootBrand?:@"Anidelux");label.font=[UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];label.adjustsFontSizeToFitWidth=YES;label.minimumScaleFactor=.65;[label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];label.textColor=[AppColorProvider primaryColor];[label sizeToFit];self.navigationItem.titleView=label;
+-(void)showBrand {
+    UILabel* label=[UILabel new];
+    UIColor* silver=[AppColorProvider textColor];
+    UIColor* violet=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight?[UIColor colorWithRed:.39 green:.18 blue:.68 alpha:1]:[UIColor colorWithRed:.79 green:.63 blue:1 alpha:1];
+    UIFont* font=[UIFont systemFontOfSize:15 weight:UIFontWeightHeavy];
+    NSMutableAttributedString* word=[[NSMutableAttributedString alloc] initWithString:@"ANIDELUX" attributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:silver,NSKernAttributeName:@1.05}];
+    [word addAttribute:NSForegroundColorAttributeName value:violet range:NSMakeRange(7,1)];
+    // Original, four-point crystalline logo motif: no emoji or external asset.
+    UIGraphicsImageRenderer* renderer=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(12,13)];
+    UIImage* crystal=[renderer imageWithActions:^(UIGraphicsImageRendererContext* c){
+        UIBezierPath* p=[UIBezierPath bezierPath];[p moveToPoint:CGPointMake(6,0.5)];
+        [p addLineToPoint:CGPointMake(7.7,4.6)];[p addLineToPoint:CGPointMake(11.5,6.5)];
+        [p addLineToPoint:CGPointMake(7.7,8.2)];[p addLineToPoint:CGPointMake(6,12.5)];
+        [p addLineToPoint:CGPointMake(4.3,8.2)];[p addLineToPoint:CGPointMake(.5,6.5)];
+        [p addLineToPoint:CGPointMake(4.3,4.6)];[p closePath];
+        [violet setFill];[p fill];
+        UIBezierPath* facet=[UIBezierPath bezierPath];[facet moveToPoint:CGPointMake(6,.5)];
+        [facet addLineToPoint:CGPointMake(6,6.5)];[facet addLineToPoint:CGPointMake(.5,6.5)];
+        [facet addLineToPoint:CGPointMake(4.3,4.6)];[facet closePath];
+        [silver setFill];[facet fill];
+    }];
+    NSTextAttachment* attachment=[NSTextAttachment new];
+    attachment.image=crystal;attachment.bounds=CGRectMake(2,-1,12,13);
+    [word appendAttributedString:[[NSAttributedString alloc] initWithString:@" "]];
+    [word appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
+    label.attributedText=word;label.accessibilityLabel=@"Anidelux";
+    label.adjustsFontSizeToFitWidth=YES;label.minimumScaleFactor=.72;
+    [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [label sizeToFit];self.navigationItem.titleView=label;
 }
 -(void)beginSearching{
     [self loadViewIfNeeded];if(_searching)return;

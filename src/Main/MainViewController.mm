@@ -8,8 +8,8 @@
 #import <Foundation/Foundation.h>
 #import "MainViewController.h"
 #import "AniHomeCategories.h"
+#import "AniRecommendations.h"
 #import "AppColor.h"
-#import "AniContinueBanner.h"
 #import "LibanixartApi.h"
 #import "ReleaseViewController.h"
 #import "StringCvt.h"
@@ -27,12 +27,12 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
 @property(nonatomic) LibanixartApi* api_proxy;
 @property(nonatomic, retain) SegmentedPageViewController* page_view_controler;
 
-@property(nonatomic,strong) AniContinueBanner* continueBanner;
 @end
 
 @implementation MainViewController
 
--(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(YES)[_continueBanner refresh];}
+-(BOOL)isShowingRecommendations {return _page_view_controler.selectedPageIndex==0;}
+
 
 -(void)viewDidLoad {
     [super viewDidLoad];
@@ -48,7 +48,7 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
     _page_view_controler.floatingCategories=YES;
     _page_view_controler.defaultSelectionKey=AniHomeSelectionKey();
     [_page_view_controler setPageViewControllers:@[
-       [[ReleasesViewController alloc] initWithPages:_api_proxy.api->search().recomendations(0)],
+       [AniRecommendationsViewController new],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, std::nullopt, std::nullopt)],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, anixart::Release::Status::Ongoing, std::nullopt)],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, anixart::Release::Status::Upcoming, std::nullopt)],
@@ -69,8 +69,6 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
     [self addChildViewController:_page_view_controler];
     
     [self.view addSubview:_page_view_controler.view];
-    _continueBanner=[[AniContinueBanner alloc] initWithHost:self];
-    [self.view addSubview:_continueBanner];
 
     
     _page_view_controler.view.translatesAutoresizingMaskIntoConstraints = NO;
@@ -78,18 +76,11 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
         [_page_view_controler.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_page_view_controler.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_page_view_controler.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_page_view_controler.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [_continueBanner.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
-        [_continueBanner.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
-        [_continueBanner.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
+        [_page_view_controler.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
     ]];
     [_page_view_controler didMoveToParentViewController:self];
 }
 
--(void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    _page_view_controler.obscuredBottomHeight=_continueBanner.hidden?0:CGRectGetHeight(_continueBanner.bounds)+8;
-}
 
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];

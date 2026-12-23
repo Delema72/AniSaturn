@@ -16,6 +16,7 @@
 // Root browsers draw behind the fixed category capsule.
 @property(nonatomic) BOOL floatingCategories;
 @property(nonatomic) CGFloat obscuredBottomHeight;
+-(NSInteger)selectedPageIndex;
 -(void)setPageViewControllers:(NSArray<UIViewController*>*)page_view_controllers;
 -(void)setSegmentTitles:(NSArray<NSString*>*)segment_titles;
 @end

@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.7.4"
+        APP_VERSION: "2.8.0"
         BUNDLE_ID: "delta.cion.anisaturn"
     scripts:
       - name: Check Xcode and CMake
@@ -25,6 +25,9 @@ workflows:
           /tmp/anidelux-geometry
           c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Misc tests/ani_glass_menu_geometry.cpp -o /tmp/anidelux-glass-menu
           /tmp/anidelux-glass-menu
+          python3 tests/check_palette_contrast.py
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Main tests/ani_recommendation_pages.cpp -o /tmp/anidelux-recommendations
+          /tmp/anidelux-recommendations
       - name: Configure CMake
         script: |
           set -euo pipefail

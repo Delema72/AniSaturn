@@ -370,7 +370,7 @@ static NSString* formatTime(double seconds) {
     return !_locked&&!_overlay;
 }
 -(void)singleTap:(UITapGestureRecognizer*)g {
-    if(_locked||_overlay) return; if(_shown) { _hideGeneration++; _shown=NO;_skipRaised.active=NO;_skipLow.active=YES;[UIView animateWithDuration:AniAnimationsEnabled()?.20:0 animations:^{self->_chrome.alpha=0;} completion:^(BOOL done){if(!self->_shown)self->_chrome.hidden=YES;}]; [self setNeedsUpdateOfHomeIndicatorAutoHidden]; } else [self showControls];
+    if(_locked||_overlay) return; if(_shown) { _hideGeneration++; _shown=NO;_skipRaised.active=NO;_skipLow.active=YES;[UIView animateWithDuration:AniMotionDuration(.20) animations:^{self->_chrome.alpha=0;} completion:^(BOOL done){if(!self->_shown)self->_chrome.hidden=YES;}]; [self setNeedsUpdateOfHomeIndicatorAutoHidden]; } else [self showControls];
 }
 -(void)doubleTap:(UITapGestureRecognizer*)g {
     if(_locked||_overlay||!_doubleTapHandler) return;
@@ -381,14 +381,14 @@ static NSString* formatTime(double seconds) {
 -(void)sliderChanged:(UISlider*)s { _elapsed.text=formatTime(s.value*_totalTime);_scrubValue.text=_elapsed.text;_scrubBubble.hidden=NO; }
 -(void)sliderReleased:(UISlider*)s { _scrubbing=NO;_scrubBubble.hidden=YES;if(_seekHandler&&s.enabled){[_processing invalidateRenderedFrame];_seekHandler(s.value);}[self showControls]; }
 -(void)showControls {
-    if(_locked) return;_shown=YES;_skipLow.active=NO;_skipRaised.active=YES;_chrome.hidden=NO;[UIView animateWithDuration:AniAnimationsEnabled()?.18:0 animations:^{self->_chrome.alpha=1;}];
+    if(_locked) return;_shown=YES;_skipLow.active=NO;_skipRaised.active=YES;_chrome.hidden=NO;[UIView animateWithDuration:AniMotionDuration(.18) animations:^{self->_chrome.alpha=1;}];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden]; [self armHide];
 }
 -(void)armHide {
     NSUInteger generation=++_hideGeneration;if(!_playing||_scrubbing||_locked||_overlay) return;
     __weak auto weak=self; dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
         AniNativePlayerViewController* v=weak;if(!v||generation!=v->_hideGeneration||v->_scrubbing||v->_locked||v->_overlay||!v->_playing||v.presentedViewController) return;
-        v->_shown=NO;v->_skipRaised.active=NO;v->_skipLow.active=YES;[UIView animateWithDuration:AniAnimationsEnabled()?.25:0 animations:^{v->_chrome.alpha=0;} completion:^(BOOL done){if(!v->_shown)v->_chrome.hidden=YES;}]; [v setNeedsUpdateOfHomeIndicatorAutoHidden];
+        v->_shown=NO;v->_skipRaised.active=NO;v->_skipLow.active=YES;[UIView animateWithDuration:AniMotionDuration(.25) animations:^{v->_chrome.alpha=0;} completion:^(BOOL done){if(!v->_shown)v->_chrome.hidden=YES;}]; [v setNeedsUpdateOfHomeIndicatorAutoHidden];
     });
 }
 -(void)flashSeek:(NSInteger)seconds {
@@ -397,7 +397,7 @@ static NSString* formatTime(double seconds) {
 -(void)flashMessage:(NSString*)message {
     _feedback.text=message;_feedback.alpha=1;
     NSUInteger generation=++_flashGeneration;__weak auto weak=self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,700*NSEC_PER_MSEC),dispatch_get_main_queue(),^{AniNativePlayerViewController* v=weak;if(v&&generation==v->_flashGeneration)[UIView animateWithDuration:AniAnimationsEnabled()?.25:0 animations:^{v->_feedback.alpha=0;}];});
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,700*NSEC_PER_MSEC),dispatch_get_main_queue(),^{AniNativePlayerViewController* v=weak;if(v&&generation==v->_flashGeneration)[UIView animateWithDuration:AniMotionDuration(.25) animations:^{v->_feedback.alpha=0;}];});
 }
 -(void)configureOpeningStart:(double)start end:(double)end { _openingStart=start;_openingEnd=end;[self updateIntroTrack]; }
 -(void)updateIntroTrack {
@@ -453,7 +453,7 @@ static NSString* formatTime(double seconds) {
     _gaugeRight.active=NO;_gaugeLeft.active=NO;if(left)_gaugeLeft.active=YES;else _gaugeRight.active=YES;
     _gaugeIcon.text=left?@"☀":@"♫";_gaugeText.text=text;_gaugeText.textColor=boost?[UIColor colorWithRed:.98 green:.8 blue:.56 alpha:1]:UIColor.whiteColor;
     [_gauge layoutIfNeeded];CGFloat h=100*fmax(0,fmin(1,fraction));[CATransaction begin];[CATransaction setDisableActions:YES];_gaugeFill.frame=CGRectMake(0,100-h,6,h);_gaugeFill.backgroundColor=_gaugeText.textColor.CGColor;[CATransaction commit];
-    _gauge.alpha=1;NSUInteger generation=++_gaugeGeneration;__weak auto weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,800*NSEC_PER_MSEC),dispatch_get_main_queue(),^{AniNativePlayerViewController* v=weak;if(v&&generation==v->_gaugeGeneration)[UIView animateWithDuration:.2 animations:^{v->_gauge.alpha=0;}];});
+    _gauge.alpha=1;NSUInteger generation=++_gaugeGeneration;__weak auto weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,800*NSEC_PER_MSEC),dispatch_get_main_queue(),^{AniNativePlayerViewController* v=weak;if(v&&generation==v->_gaugeGeneration)[UIView animateWithDuration:AniMotionDuration(.2) animations:^{v->_gauge.alpha=0;}];});
 }
 -(void)panCinema:(UIPanGestureRecognizer*)g {
     if(_locked||_overlay)return;_gestureCoach.hidden=YES;CGPoint travel=[g translationInView:self.view];
@@ -603,7 +603,7 @@ static NSString* formatTime(double seconds) {
         }
     }
     (void)compact;_skipOpening.hidden=YES;_hideGeneration++;_optionsPanel.alpha=1;_optionsPanel.transform=CGAffineTransformMakeTranslation(0,20);
-    [UIView animateWithDuration:AniAnimationsEnabled()?.28:0 delay:0 usingSpringWithDamping:.86 initialSpringVelocity:.35 options:UIViewAnimationOptionBeginFromCurrentState animations:^{self->_optionsPanel.alpha=1;self->_optionsPanel.transform=CGAffineTransformIdentity;} completion:nil];
+    [UIView animateWithDuration:AniMotionDuration(.28) delay:0 usingSpringWithDamping:.86 initialSpringVelocity:.35 options:UIViewAnimationOptionBeginFromCurrentState animations:^{self->_optionsPanel.alpha=1;self->_optionsPanel.transform=CGAffineTransformIdentity;} completion:nil];
 }
 -(void)optionPressed:(UIButton*)row {
     NSString* key=row.accessibilityIdentifier;
@@ -614,7 +614,7 @@ static NSString* formatTime(double seconds) {
     if([key hasPrefix:@"enhance-"]){NSInteger mode=[[key substringFromIndex:8] integerValue];[self closePanel];__weak auto weak=self;[_processing setEnhancementMode:mode completion:^(BOOL ok,NSString* message){AniNativePlayerViewController* v=weak;if(v){v->_fxButton.tintColor=v->_processing.enhancementMode?tintViolet():UIColor.whiteColor;[v flashMessage:message];}}];return;}
     if([key isEqualToString:@"open-fx"]){[self openPanel:@"fx"];return;}
     if([key isEqualToString:@"open-comfort"]){[self openPanel:@"comfort"];return;}
-    if([key isEqualToString:@"night"]){_nightMode=!_nightMode;[NSUserDefaults.standardUserDefaults setBool:_nightMode forKey:@"ani.cinema.night"];[UIView animateWithDuration:.2 animations:^{self->_warmth.backgroundColor=[UIColor colorWithRed:.31 green:.13 blue:0 alpha:(self->_nightMode?.10:0)];}];[self openPanel:@"comfort"];return;}
+    if([key isEqualToString:@"night"]){_nightMode=!_nightMode;[NSUserDefaults.standardUserDefaults setBool:_nightMode forKey:@"ani.cinema.night"];[UIView animateWithDuration:AniMotionDuration(.2) animations:^{self->_warmth.backgroundColor=[UIColor colorWithRed:.31 green:.13 blue:0 alpha:(self->_nightMode?.10:0)];}];[self openPanel:@"comfort"];return;}
     if([key isEqualToString:@"decoder"]){return;}
     [self closePanel];if([key isEqualToString:@"settings-legacy"])key=@"settings";if(_actionHandler)_actionHandler(key);
 }

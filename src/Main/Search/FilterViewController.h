@@ -10,5 +10,6 @@
 #import "ReleasesHistoryTableViewController.h"
 
 @interface FilterViewController : UIViewController
+-(instancetype)initWithRecommendationPreferences;
 
 @end

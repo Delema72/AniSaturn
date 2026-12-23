@@ -8,12 +8,15 @@
 #import <Foundation/Foundation.h>
 #import "FilterViewController.h"
 #import "AppColor.h"
+#import "AniDesign.h"
+#import "AniRecommendations.h"
 #import "LibanixartApi.h"
 #import "StringCvt.h"
 #import "SearchViewController.h"
 #import "ReleasesHistoryTableViewController.h"
 #import "ReleasesViewController.h"
 #import "ProfileListsView.h"
+#include <algorithm>
 
 @class MultiSelectMenuModalViewController;
 
@@ -58,7 +61,7 @@
 -(void)updateActions:(NSArray<SingleSelectMenuAction*>*)actions;
 @end
 
-@interface MultiSelectMenuButton : UIView
+@interface MultiSelectMenuButton : UIView <MultiSelectMenuModalViewControllerDelegate>
 @property(nonatomic, retain) NSString* title;
 @property(nonatomic, retain) UILabel* label;
 @property(nonatomic, retain) UIButton* button;
@@ -89,7 +92,7 @@
 @property(nonatomic, retain, readonly) NSArray<MultiSelectMenuAction*>* actions;
 @property(nonatomic, retain) NSString* modal_title;
 @property(nonatomic) NSInteger selected_count;
-@property(nonatomic, retain) id<MultiSelectMenuModalViewControllerDelegate> delegate;
+@property(nonatomic, weak) id<MultiSelectMenuModalViewControllerDelegate> delegate;
 
 -(instancetype)initWithTitle:(NSString*)title actions:(NSArray<MultiSelectMenuAction*>*)actions;
 -(void)updateActions:(NSArray<MultiSelectMenuAction*>*)actions;
@@ -116,6 +119,8 @@
 @property(nonatomic, retain) MultiSelectMenuButton* age_rating_select_button;
 @property(nonatomic, retain) SingleSelectMenuButton* sort_select_button;
 @property(nonatomic, retain) UIButton* search_button;
+@property(nonatomic) BOOL recommendationMode;
+-(void)syncRecommendationControls;
 
 @end
 
@@ -178,10 +183,11 @@
     _label = [UILabel new];
     _label.text = _title;
     _button = [UIButton new];
-    [_button setTitle:_actions[0].title forState:UIControlStateNormal];
+    [_button setTitle:_actions.firstObject.title?:@"Любой" forState:UIControlStateNormal];
     _button.showsMenuAsPrimaryAction = YES;
     
-    [self addSubview:_label];
+    AniGlassView* glass=[[AniGlassView alloc] initWithInteractive:NO];glass.userInteractionEnabled=NO;glass.layer.cornerRadius=18;glass.clipsToBounds=YES;glass.translatesAutoresizingMaskIntoConstraints=NO;
+    [self addSubview:_label];[self addSubview:glass];
     [self addSubview:_button];
     
     _label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -190,31 +196,40 @@
         [_label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:10],
         [_label.topAnchor constraintEqualToAnchor:self.topAnchor],
 
-        [_button.topAnchor constraintEqualToAnchor:_label.bottomAnchor],
+        [_button.topAnchor constraintEqualToAnchor:_label.bottomAnchor constant:6],
+        [_button.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
         [_button.widthAnchor constraintEqualToAnchor:self.widthAnchor],
+        [glass.topAnchor constraintEqualToAnchor:_button.topAnchor],[glass.bottomAnchor constraintEqualToAnchor:_button.bottomAnchor],[glass.leadingAnchor constraintEqualToAnchor:_button.leadingAnchor],[glass.trailingAnchor constraintEqualToAnchor:_button.trailingAnchor],
         [_button.heightAnchor constraintEqualToConstant:50],
         [_button.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
     ]];
     [_label sizeToFit];
 }
 -(void)setupLayout {
-    _label.textColor = [AppColorProvider textColor];
-    _button.layer.cornerRadius = 8;
+    _label.textColor = [AppColorProvider textSecondaryColor];
+    _label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];_label.adjustsFontForContentSizeCategory=YES;
+    _button.layer.cornerRadius = 18;
     [_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
-    _button.backgroundColor = [AppColorProvider foregroundColor1];
+    _button.backgroundColor = UIColor.clearColor;
+    _button.titleLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];_button.titleLabel.adjustsFontForContentSizeCategory=YES;
+    _button.titleLabel.adjustsFontSizeToFitWidth=YES;_button.titleLabel.minimumScaleFactor=.7;
     self.backgroundColor = [UIColor clearColor];
 }
 -(void)updateActions:(NSArray<SingleSelectMenuAction*>*)actions {
     _actions = actions;
     NSMutableArray<UIAction*>* menu_actions = [NSMutableArray arrayWithCapacity:[actions count]];
-    int i = 0;
+    __weak SingleSelectMenuButton* weakSelf=self;
     for (SingleSelectMenuAction* titled_action : actions) {
-        menu_actions[i++] = [UIAction actionWithTitle:titled_action.title image:nil identifier:nil handler:^(UIAction* action) {
-            [self.button setTitle:titled_action.title forState:UIControlStateNormal];
+        UIAction* action=[UIAction actionWithTitle:titled_action.title image:nil identifier:nil handler:^(UIAction* item) {
+            SingleSelectMenuButton* owner=weakSelf;
+            [owner.button setTitle:titled_action.title forState:UIControlStateNormal];
             [titled_action callHandler];
+            [owner updateActions:owner.actions];
         }];
+        action.state=[_button.currentTitle isEqualToString:titled_action.title]?UIMenuElementStateOn:UIMenuElementStateOff;
+        [menu_actions addObject:action];
     }
-    UIMenu* menu = [UIMenu menuWithTitle:actions[0].title children:menu_actions];
+    UIMenu* menu = [UIMenu menuWithTitle:_title children:menu_actions];
     [_button setMenu:menu];
 }
 @end
@@ -228,7 +243,7 @@
     
     [self setupView];
     [self setupLayout];
-    
+    [self updateSelectionSummary];
     return self;
 }
 
@@ -238,10 +253,11 @@
     _button = [UIButton new];
     [_button setTitle:_title forState:UIControlStateNormal];
     [_button addTarget:self action:@selector(onButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
-    _button.showsMenuAsPrimaryAction = YES;
-    _button.layer.cornerRadius = 8;
+    _button.showsMenuAsPrimaryAction = NO;
+    _button.layer.cornerRadius = 18;
     
-    [self addSubview:_label];
+    AniGlassView* glass=[[AniGlassView alloc] initWithInteractive:NO];glass.userInteractionEnabled=NO;glass.layer.cornerRadius=18;glass.clipsToBounds=YES;glass.translatesAutoresizingMaskIntoConstraints=NO;
+    [self addSubview:_label];[self addSubview:glass];
     [self addSubview:_button];
     
     _label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -250,8 +266,10 @@
         [_label.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:10],
         [_label.topAnchor constraintEqualToAnchor:self.topAnchor],
         
-        [_button.topAnchor constraintEqualToAnchor:_label.bottomAnchor],
+        [_button.topAnchor constraintEqualToAnchor:_label.bottomAnchor constant:6],
+        [_button.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
         [_button.widthAnchor constraintEqualToAnchor:self.widthAnchor],
+        [glass.topAnchor constraintEqualToAnchor:_button.topAnchor],[glass.bottomAnchor constraintEqualToAnchor:_button.bottomAnchor],[glass.leadingAnchor constraintEqualToAnchor:_button.leadingAnchor],[glass.trailingAnchor constraintEqualToAnchor:_button.trailingAnchor],
         [_button.heightAnchor constraintEqualToConstant:50],
         [_button.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
     ]];
@@ -260,15 +278,25 @@
 -(void)setupLayout {
     _label.textColor = [AppColorProvider textColor];
     [_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
-    _button.backgroundColor = [AppColorProvider foregroundColor1];
+    _button.backgroundColor = UIColor.clearColor;
+    _button.titleLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];_button.titleLabel.adjustsFontForContentSizeCategory=YES;
+    _button.titleLabel.adjustsFontSizeToFitWidth=YES;_button.titleLabel.minimumScaleFactor=.7;
     self.backgroundColor = [UIColor clearColor];
 }
 -(void)updateActions:(NSArray<MultiSelectMenuAction*>*)actions {
-    _actions = actions;
+    _actions = actions;[self updateSelectionSummary];
 }
-
+-(void)updateSelectionSummary {
+    NSInteger count=0;NSString* first=nil;
+    for(MultiSelectMenuAction* item in _actions)if(item.selected){count++;if(!first)first=item.title;}
+    NSString* title=count==0?@"Не выбрано":count==1?first:[NSString stringWithFormat:@"Выбрано: %ld",(long)count];
+    [_button setTitle:title forState:UIControlStateNormal];
+    _button.accessibilityValue=title;
+}
+-(void)multiSelectMenuModalViewControllerDonePressed:(MultiSelectMenuModalViewController*)controller{[self updateSelectionSummary];}
 -(IBAction)onButtonPressed:(UIButton*)sender {
     MultiSelectMenuModalViewController* view_controller = [[MultiSelectMenuModalViewController alloc] initWithTitle:_title actions:_actions];
+    view_controller.delegate=self;
     
     [_presenter presentMultiSelectViewController:view_controller];
 }
@@ -362,9 +390,9 @@
 -(void)setup {
     _blur_effect_view = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleRegular]];
     
-    _content_view = [UIView new];
-    _content_view.layoutMargins = UIEdgeInsetsMake(12, 12, 12, 12);
-    _content_view.layer.cornerRadius = 12;
+    _content_view = [[AniGlassView alloc] initWithInteractive:NO];
+    _content_view.layoutMargins = UIEdgeInsetsMake(16, 16, 16, 16);
+    _content_view.layer.cornerRadius = 26;_content_view.clipsToBounds=YES;
     
     _title_label = [UILabel new];
     _title_label.numberOfLines = 1;
@@ -408,7 +436,7 @@
         
         [_content_view.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [_content_view.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [_content_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.75],
+        [_content_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.88],
         [_content_view.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:0.65],
         
         [_select_all_button.topAnchor constraintEqualToAnchor:_content_view.layoutMarginsGuide.topAnchor],
@@ -434,11 +462,11 @@
 }
 -(void)setupLayout {
     self.view.backgroundColor = [UIColor clearColor];
-    _content_view.backgroundColor = [AppColorProvider backgroundColor];
-    _title_label.textColor = [AppColorProvider textColor];
-    _actions_table_view.backgroundColor = [AppColorProvider foregroundColor1];
+    _title_label.textColor = [AppColorProvider textColor];_title_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    _actions_table_view.backgroundColor = UIColor.clearColor;
     [self updateSelectedCount];
-    _done_button.backgroundColor = [AppColorProvider primaryColor];
+    _done_button.backgroundColor = [UIColor colorWithRed:.39 green:.24 blue:.63 alpha:1];
+    _done_button.layer.cornerRadius=20;[_done_button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
 }
 
 -(NSInteger)tableView:(UITableView*)table_view numberOfRowsInSection:(NSInteger)section {
@@ -520,22 +548,32 @@
 
 @implementation FilterViewController
 
+-(instancetype)initWithRecommendationPreferences {
+    if((self=[super init]))_recommendationMode=YES;
+    return self;
+}
 -(void)viewDidLoad {
     [super viewDidLoad];
     
     _api_proxy = [LibanixartApi sharedInstance];
-    
+    if(_recommendationMode){
+        _filter_request=AniLoadRecommendationPreferences();
+        self.title=@"Моя подборка";
+        self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"Сброс" style:UIBarButtonItemStylePlain target:self action:@selector(resetRecommendationDraft)];
+    }else self.title=@"Фильтр";
     [self setup];
     [self setupLayout];
+    if(_recommendationMode)[self syncRecommendationControls];
 }
 
 -(void)setup {
+    __weak FilterViewController* weakSelf=self;
     _scroll_view = [UIScrollView new];
     _scroll_view.contentInset = UIEdgeInsetsMake(12, 0, 10, 0);
     _scroll_view.clipsToBounds = NO;
     
     _stack_view = [UIStackView new];
-    _stack_view.distribution = UIStackViewDistributionEqualSpacing;
+    _stack_view.distribution = UIStackViewDistributionFill;
     _stack_view.axis = UILayoutConstraintAxisVertical;
     _stack_view.alignment = UIStackViewAlignmentFill;
     _stack_view.spacing = 15;
@@ -545,31 +583,31 @@
     
     _status_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.status", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.selection.none", "") handler:^{
-            [self onStatusMenuItemSelected:anixart::Release::Status::Unknown];
+            [weakSelf onStatusMenuItemSelected:anixart::Release::Status::Unknown];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getStatusNameFor:anixart::Release::Status::Finished] handler:^{
-            [self onStatusMenuItemSelected:anixart::Release::Status::Finished];
+            [weakSelf onStatusMenuItemSelected:anixart::Release::Status::Finished];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getStatusNameFor:anixart::Release::Status::Ongoing] handler:^{
-            [self onStatusMenuItemSelected:anixart::Release::Status::Ongoing];
+            [weakSelf onStatusMenuItemSelected:anixart::Release::Status::Ongoing];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getStatusNameFor:anixart::Release::Status::Upcoming] handler:^{
-            [self onStatusMenuItemSelected:anixart::Release::Status::Upcoming];
+            [weakSelf onStatusMenuItemSelected:anixart::Release::Status::Upcoming];
         }]
     ]];
 
     _category_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.category", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.selection.none", "") handler:^{
-            [self onCategoryMenuItemSelected:anixart::Release::Category::Unknown];
+            [weakSelf onCategoryMenuItemSelected:anixart::Release::Category::Unknown];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getCategoryNameFor:anixart::Release::Category::Series] handler:^{
-            [self onCategoryMenuItemSelected:anixart::Release::Category::Series];
+            [weakSelf onCategoryMenuItemSelected:anixart::Release::Category::Series];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getCategoryNameFor:anixart::Release::Category::Movies] handler:^{
-            [self onCategoryMenuItemSelected:anixart::Release::Category::Movies];
+            [weakSelf onCategoryMenuItemSelected:anixart::Release::Category::Movies];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getCategoryNameFor:anixart::Release::Category::Ova] handler:^{
-            [self onCategoryMenuItemSelected:anixart::Release::Category::Ova];
+            [weakSelf onCategoryMenuItemSelected:anixart::Release::Category::Ova];
         }]
     ]];
     
@@ -580,130 +618,134 @@
     [_genres_exclude_mode_button addTarget:self action:@selector(onGenresExcludeModePressed:) forControlEvents:UIControlEventTouchUpInside];
     _genres_exclude_mode_button.contentVerticalAlignment = UIControlContentVerticalAlignmentFill;
     _genres_exclude_mode_button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentFill;
+    _genres_exclude_mode_button.accessibilityLabel=@"Исключать выбранные жанры";
+    _genres_select_button.button.contentEdgeInsets=UIEdgeInsetsMake(0,14,0,42);
     
     _country_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.country", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.selection.none", "") handler:^{
-            [self onCountryMenuItemSelected:nil];
+            [weakSelf onCountryMenuItemSelected:nil];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.country.japan", "") handler:^{
-            [self onCountryMenuItemSelected:@"Япония"];
+            [weakSelf onCountryMenuItemSelected:@"Япония"];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.country.china", "") handler:^{
-            [self onCountryMenuItemSelected:@"Китай"];
+            [weakSelf onCountryMenuItemSelected:@"Китай"];
         }]
     ]];
     
+    if(!_recommendationMode){
     _types_select_button = [[MultiSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.types", "") buttonMenuActions:@[]];
     
     _studio_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.studio", "") buttonMenuActions:[self createStudioActions]];
     
     _season_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.season", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.selection.none", "") handler:^{
-        [self onSeasonMenuItemSelected:anixart::Release::Season::Unknown];
+        [weakSelf onSeasonMenuItemSelected:anixart::Release::Season::Unknown];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getSeasonNameFor:anixart::Release::Season::Winter] handler:^{
-        [self onSeasonMenuItemSelected:anixart::Release::Season::Winter];
+        [weakSelf onSeasonMenuItemSelected:anixart::Release::Season::Winter];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getSeasonNameFor:anixart::Release::Season::Spring] handler:^{
-        [self onSeasonMenuItemSelected:anixart::Release::Season::Spring];
+        [weakSelf onSeasonMenuItemSelected:anixart::Release::Season::Spring];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getSeasonNameFor:anixart::Release::Season::Summer] handler:^{
-        [self onSeasonMenuItemSelected:anixart::Release::Season::Summer];
+        [weakSelf onSeasonMenuItemSelected:anixart::Release::Season::Summer];
         }],
         [SingleSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getSeasonNameFor:anixart::Release::Season::Fall] handler:^{
-            [self onSeasonMenuItemSelected:anixart::Release::Season::Fall];
+            [weakSelf onSeasonMenuItemSelected:anixart::Release::Season::Fall];
         }]
     ]];
     
     _episode_count_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.episodes_count", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.selection.none", "") handler:^{
-            [self onEpisodeCountMenuItemSelected:0];
+            [weakSelf onEpisodeCountMenuItemSelected:0];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_count.1_to_12", "") handler:^{
-            [self onEpisodeCountMenuItemSelected:1];
+            [weakSelf onEpisodeCountMenuItemSelected:1];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_count.13_to_24", "") handler:^{
-            [self onEpisodeCountMenuItemSelected:2];
+            [weakSelf onEpisodeCountMenuItemSelected:2];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_count.25_to_100", "") handler:^{
-            [self onEpisodeCountMenuItemSelected:3];
+            [weakSelf onEpisodeCountMenuItemSelected:3];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_count.100_plus", "") handler:^{
-            [self onEpisodeCountMenuItemSelected:4];
+            [weakSelf onEpisodeCountMenuItemSelected:4];
         }]
     ]];
     
     _episode_duration_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.episodes_duration", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.selection.none", "") handler:^{
-            [self onEpisodeDurationMenuItemSelected:0];
+            [weakSelf onEpisodeDurationMenuItemSelected:0];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_duration.to_10", "") handler:^{
-            [self onEpisodeDurationMenuItemSelected:1];
+            [weakSelf onEpisodeDurationMenuItemSelected:1];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_duration.to_30", "") handler:^{
-            [self onEpisodeDurationMenuItemSelected:2];
+            [weakSelf onEpisodeDurationMenuItemSelected:2];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.episodes_duration.30_plus", "") handler:^{
-            [self onEpisodeDurationMenuItemSelected:3];
+            [weakSelf onEpisodeDurationMenuItemSelected:3];
         }]
     ]];
     
     _list_exclude_select_button = [[MultiSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.list_exclude", "") buttonMenuActions:@[
         [MultiSelectMenuAction actionWithTitle:[ProfileListsView getListName:anixart::Profile::List::Favorite] handler:^(BOOL selected) {
-            [self onProfileListExlusionMenuItemSelected:anixart::Profile::List::Favorite selected:selected];
+            [weakSelf onProfileListExlusionMenuItemSelected:anixart::Profile::List::Favorite selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ProfileListsView getListName:anixart::Profile::List::Watching] handler:^(BOOL selected) {
-            [self onProfileListExlusionMenuItemSelected:anixart::Profile::List::Watching selected:selected];
+            [weakSelf onProfileListExlusionMenuItemSelected:anixart::Profile::List::Watching selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ProfileListsView getListName:anixart::Profile::List::Plan] handler:^(BOOL selected) {
-            [self onProfileListExlusionMenuItemSelected:anixart::Profile::List::Plan selected:selected];
+            [weakSelf onProfileListExlusionMenuItemSelected:anixart::Profile::List::Plan selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ProfileListsView getListName:anixart::Profile::List::Watched] handler:^(BOOL selected) {
-            [self onProfileListExlusionMenuItemSelected:anixart::Profile::List::Watched selected:selected];
+            [weakSelf onProfileListExlusionMenuItemSelected:anixart::Profile::List::Watched selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ProfileListsView getListName:anixart::Profile::List::HoldOn] handler:^(BOOL selected) {
-            [self onProfileListExlusionMenuItemSelected:anixart::Profile::List::HoldOn selected:selected];
+            [weakSelf onProfileListExlusionMenuItemSelected:anixart::Profile::List::HoldOn selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ProfileListsView getListName:anixart::Profile::List::Dropped] handler:^(BOOL selected) {
-            [self onProfileListExlusionMenuItemSelected:anixart::Profile::List::Dropped selected:selected];
+            [weakSelf onProfileListExlusionMenuItemSelected:anixart::Profile::List::Dropped selected:selected];
         }]
     ]];
     
     _age_rating_select_button = [[MultiSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.age_rating", "") buttonMenuActions:@[
         [MultiSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getAgeRatingNameFor:anixart::Release::AgeRating::G] handler:^(BOOL selected) {
-            [self onAgeRatingMenuItemSelected:anixart::Release::AgeRating::G selected:selected];
+            [weakSelf onAgeRatingMenuItemSelected:anixart::Release::AgeRating::G selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getAgeRatingNameFor:anixart::Release::AgeRating::PG6] handler:^(BOOL selected) {
-        [self onAgeRatingMenuItemSelected:anixart::Release::AgeRating::PG6 selected:selected];
+        [weakSelf onAgeRatingMenuItemSelected:anixart::Release::AgeRating::PG6 selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getAgeRatingNameFor:anixart::Release::AgeRating::PG12] handler:^(BOOL selected) {
-        [self onAgeRatingMenuItemSelected:anixart::Release::AgeRating::PG12 selected:selected];
+        [weakSelf onAgeRatingMenuItemSelected:anixart::Release::AgeRating::PG12 selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getAgeRatingNameFor:anixart::Release::AgeRating::R16] handler:^(BOOL selected) {
-        [self onAgeRatingMenuItemSelected:anixart::Release::AgeRating::R16 selected:selected];
+        [weakSelf onAgeRatingMenuItemSelected:anixart::Release::AgeRating::R16 selected:selected];
         }],
         [MultiSelectMenuAction actionWithTitle:[ReleasesPageableDataProvider getAgeRatingNameFor:anixart::Release::AgeRating::R18] handler:^(BOOL selected) {
-        [self onAgeRatingMenuItemSelected:anixart::Release::AgeRating::R18 selected:selected];
+        [weakSelf onAgeRatingMenuItemSelected:anixart::Release::AgeRating::R18 selected:selected];
         }]
     ]];
     
     _sort_select_button = [[SingleSelectMenuButton alloc] initWithTitle:NSLocalizedString(@"app.filter.sort.date_update", "") buttonMenuActions:@[
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.sort.date_update", "") handler:^{
-            [self onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::DateUpdate];
+            [weakSelf onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::DateUpdate];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.sort.grade", "") handler:^{
-            [self onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::Grade];
+            [weakSelf onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::Grade];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.sort.year", "") handler:^{
-            [self onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::Year];
+            [weakSelf onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::Year];
         }],
         [SingleSelectMenuAction actionWithTitle:NSLocalizedString(@"app.filter.sort.popular", "") handler:^{
-            [self onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::Popular];
+            [weakSelf onSortSelectMenuItemSelected:anixart::requests::FilterRequest::Sort::Popular];
         }],
     ]];
     
+    }
     _search_button = [UIButton new];
-    [_search_button setTitle:NSLocalizedString(@"app.filter.search", "") forState:UIControlStateNormal];
+    [_search_button setTitle:_recommendationMode?@"Сохранить подборку":NSLocalizedString(@"app.filter.search", "") forState:UIControlStateNormal];
     [_search_button addTarget:self action:@selector(onSearchButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
     _search_button.layer.cornerRadius = 8;
     
@@ -714,19 +756,26 @@
     
     [self.view addSubview:_scroll_view];
     [_scroll_view addSubview:_stack_view];
+    if(_recommendationMode){
+        UILabel* caption=[UILabel new];caption.numberOfLines=0;caption.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];caption.textColor=[AppColorProvider textSecondaryColor];
+        caption.text=@"Выбери любимые жанры, статус, формат и страну. Релизы подберутся из настоящего каталога по твоим настройкам.";
+        [_stack_view addArrangedSubview:caption];
+    }
     [_stack_view addArrangedSubview:_status_select_button];
     [_stack_view addArrangedSubview:_category_select_button];
     [_stack_view addArrangedSubview:_genres_select_button];
     [_genres_select_button.button addSubview:_genres_exclude_mode_button];
     [_stack_view addArrangedSubview:_country_select_button];
-    [_stack_view addArrangedSubview:_types_select_button];
-    [_stack_view addArrangedSubview:_studio_select_button];
-    [_stack_view addArrangedSubview:_season_select_button];
-    [_stack_view addArrangedSubview:_episode_count_select_button];
-    [_stack_view addArrangedSubview:_episode_duration_select_button];
-    [_stack_view addArrangedSubview:_list_exclude_select_button];
-    [_stack_view addArrangedSubview:_age_rating_select_button];
-    [_stack_view addArrangedSubview:_sort_select_button];
+    if(!_recommendationMode){
+        [_stack_view addArrangedSubview:_types_select_button];
+        [_stack_view addArrangedSubview:_studio_select_button];
+        [_stack_view addArrangedSubview:_season_select_button];
+        [_stack_view addArrangedSubview:_episode_count_select_button];
+        [_stack_view addArrangedSubview:_episode_duration_select_button];
+        [_stack_view addArrangedSubview:_list_exclude_select_button];
+        [_stack_view addArrangedSubview:_age_rating_select_button];
+        [_stack_view addArrangedSubview:_sort_select_button];
+    }
     [self.view addSubview:_search_button];
     
     _scroll_view.translatesAutoresizingMaskIntoConstraints = NO;
@@ -771,22 +820,47 @@
         [_search_button.bottomAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.bottomAnchor],
     ]];
     
-    [self tryLoadEpisodeTypes];
+    if(!_recommendationMode)[self tryLoadEpisodeTypes];
+}
+
+-(void)syncRecommendationControls {
+    NSString* none=NSLocalizedString(@"app.filter.selection.none", @"");
+    [_status_select_button.button setTitle:_filter_request.status?[ReleasesPageableDataProvider getStatusNameFor:*_filter_request.status]:none forState:UIControlStateNormal];
+    [_status_select_button updateActions:_status_select_button.actions];
+    [_category_select_button.button setTitle:_filter_request.category?[ReleasesPageableDataProvider getCategoryNameFor:*_filter_request.category]:none forState:UIControlStateNormal];
+    [_category_select_button updateActions:_category_select_button.actions];
+    NSString* country=none;
+    if(_filter_request.country)country=(*_filter_request.country=="Япония")?NSLocalizedString(@"app.filter.country.japan",@""):NSLocalizedString(@"app.filter.country.china",@"");
+    [_country_select_button.button setTitle:country forState:UIControlStateNormal];
+    [_country_select_button updateActions:_country_select_button.actions];
+    [_genres_select_button updateActions:[self createGenreActions]];
+    [self updateGenresExcludeButton];
+}
+-(void)resetRecommendationDraft{
+    _filter_request=anixart::requests::FilterRequest{};
+    _filter_request.sort=anixart::requests::FilterRequest::Sort::Popular;
+    [self syncRecommendationControls];
 }
 
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
-    _search_button.backgroundColor = [AppColorProvider primaryColor];
+    _search_button.backgroundColor=[UIColor colorWithRed:.39 green:.24 blue:.63 alpha:1];
+    _search_button.layer.cornerRadius=22;[_search_button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _search_button.titleLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     [self updateGenresExcludeButton];
 }
 
 -(NSArray<MultiSelectMenuAction*>*)createGenreActions {
     NSArray<NSString*>* genres = [_api_proxy getGenresArray];
     NSMutableArray<MultiSelectMenuAction*>* actions = [NSMutableArray arrayWithCapacity:[genres count]];
+    __weak FilterViewController* weakSelf=self;
     for (size_t i = 0; i < [genres count]; ++i) {
-        actions[i] = [MultiSelectMenuAction actionWithTitle:genres[i] handler:^(BOOL selected) {
-            [self onGenresMenuItemSelectedAtIndex:i selected:selected];
+        MultiSelectMenuAction* action=[MultiSelectMenuAction actionWithTitle:genres[i] handler:^(BOOL selected) {
+            [weakSelf onGenresMenuItemSelectedAtIndex:i selected:selected];
         }];
+        auto name=TO_STDSTRING(genres[i]);
+        action.selected=std::find(_filter_request.genres.begin(),_filter_request.genres.end(),name)!=_filter_request.genres.end();
+        [actions addObject:action];
     }
     return actions;
 }
@@ -973,6 +1047,11 @@
 }
 
 -(IBAction)onSearchButtonPressed:(UIButton*)sender {
+    if(_recommendationMode){
+        AniSaveRecommendationPreferences(_filter_request);
+        [self.navigationController popViewControllerAnimated:YES];
+        return;
+    }
     anixart::FilterPages::UPtr pages = _api_proxy.api->search().filter_search(_filter_request, false, 0);
     
     ReleasesViewController* releases_view_controller = [[ReleasesViewController alloc] initWithPages:std::move(pages)];

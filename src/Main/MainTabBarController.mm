@@ -28,6 +28,7 @@
 #import "AniFeedViewController.h"
 #import "AniDesign.h"
 #import "AniBrandLogo.h"
+#import "AniContinueBanner.h"
 #import "AniCommunityLinks.h"
 #import "LoadableView.h"
 #import "ProfileFriendsViewController.h"
@@ -120,6 +121,11 @@
 @property(nonatomic,strong) AniFeedViewController* feedController;
 @property(nonatomic,strong) UIViewController* searchAction;
 @property(nonatomic,strong) UIView* floatingMenu;
+@property(nonatomic,strong) AniContinueBanner* continueBanner;
+@property(nonatomic,strong) NSMutableArray<LoadableImageView*>* profileAvatars;
+@property(nonatomic,strong) NSURL* lastAvatarURL;
+@property(nonatomic) NSTimeInterval avatarFetchTime;
+@property(nonatomic) BOOL avatarFetchInFlight;
 @property(nonatomic,strong) AniGlassView* menuBackground;
 @property(nonatomic,strong) AniGlassView* searchBackground;
 @property(nonatomic,strong) UIImageView* menuSnowmark;
@@ -312,9 +318,11 @@
     UINavigationController* feed=[[AniRootNavigationController alloc] initWithRootViewController:_feedSearch];
     feed.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Лента" image:[UIImage systemImageNamed:@"newspaper"] selectedImage:[UIImage systemImageNamed:@"newspaper.fill"]];
     _searchAction=[UIViewController new];_searchAction.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Поиск" image:[UIImage systemImageNamed:@"magnifyingglass.circle.fill"] tag:4];
+    _profileAvatars=[NSMutableArray arrayWithCapacity:4];
     for(SearchViewController* root in @[_main_search_view_controller,_discover_search_view_controller,_bookmarks_search_view_controller,_feedSearch])[self configureHeader:root];
     [self setViewControllers:@[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,feed,_searchAction]];
     [self applyCompactMenu];
+    [self refreshProfileAvatars];
 }
 -(void)configureHeader:(SearchViewController*)root {
     root.rootBrand=@"Anidelux";
@@ -334,9 +342,16 @@
     image.contentMode=UIViewContentModeScaleAspectFill;image.clipsToBounds=YES;image.layer.cornerRadius=17;
     image.userInteractionEnabled=NO;image.translatesAutoresizingMaskIntoConstraints=NO;
     [avatar addSubview:image];
+    LoadableImageView* actual=[LoadableImageView new];
+    actual.translatesAutoresizingMaskIntoConstraints=NO;actual.contentMode=UIViewContentModeScaleAspectFill;
+    actual.clipsToBounds=YES;actual.layer.cornerRadius=17;actual.userInteractionEnabled=NO;
+    actual.backgroundColor=UIColor.clearColor;
+    [avatar addSubview:actual];[_profileAvatars addObject:actual];
     [NSLayoutConstraint activateConstraints:@[
         [image.widthAnchor constraintEqualToConstant:34],[image.heightAnchor constraintEqualToConstant:34],
-        [image.centerXAnchor constraintEqualToAnchor:avatar.centerXAnchor],[image.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor]
+        [image.centerXAnchor constraintEqualToAnchor:avatar.centerXAnchor],[image.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor],
+        [actual.widthAnchor constraintEqualToAnchor:image.widthAnchor],[actual.heightAnchor constraintEqualToAnchor:image.heightAnchor],
+        [actual.centerXAnchor constraintEqualToAnchor:image.centerXAnchor],[actual.centerYAnchor constraintEqualToAnchor:image.centerYAnchor]
     ]];
     avatar.accessibilityLabel=@"Мой профиль";avatar.accessibilityHint=@"Нажми для открытия профиля; удерживай для дополнительных действий";
     [avatar addTarget:self action:@selector(openProfile) forControlEvents:UIControlEventTouchUpInside];
@@ -348,6 +363,28 @@
     [actions.heightAnchor constraintEqualToConstant:44].active=YES;
     root.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithCustomView:actions]];
     if(root==_main_search_view_controller||root==_discover_search_view_controller)root.navigationItem.leftBarButtonItem=root.right_bar_button;
+}
+-(void)refreshProfileAvatars {
+    NSTimeInterval now=NSDate.date.timeIntervalSince1970;
+    if(_avatarFetchInFlight||now-_avatarFetchTime<30||!_profileAvatars.count)return;
+    _avatarFetchTime=now;_avatarFetchInFlight=YES;
+    const auto account=[_app_data_controller getMyProfileID];
+    __block NSURL* url=nil;
+    __weak MainTabBarController* weakSelf=self;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api){
+        auto [profile,isMine]=api->profiles().get_profile(account);
+        if(!profile||!isMine)return YES;
+        NSString* raw=TO_NSSTRING(profile->avatar_url);url=raw.length?[NSURL URLWithString:raw]:nil;
+        return NO;
+    } completion:^(BOOL failed){
+        MainTabBarController* owner=weakSelf;if(!owner)return;
+        owner.avatarFetchInFlight=NO;
+        if(failed||account!=[owner.app_data_controller getMyProfileID])return;
+        if(!url.host.length||!([url.scheme isEqualToString:@"https"]||[url.scheme isEqualToString:@"http"]))url=nil;
+        if(url&&[url isEqual:owner.lastAvatarURL])return;
+        owner.lastAvatarURL=url;
+        for(LoadableImageView* image in owner.profileAvatars)[image tryLoadImageWithURL:url];
+    }];
 }
 -(void)openCommunityChannel { AniOpenTelegramChannel(); }
 -(void)openProfile {
@@ -379,6 +416,7 @@
     _floatingMenu=[AniFloatingMenuHost new];_floatingMenu.backgroundColor=UIColor.clearColor;
     _floatingMenu.accessibilityViewIsModal=NO;_floatingMenu.isAccessibilityElement=NO;
     // A real overlay anchored to the viewport, not a reskinned 49-point tabBar.
+    _continueBanner=[[AniContinueBanner alloc] initWithHost:nil];[self.view addSubview:_continueBanner];
     [self.view addSubview:_floatingMenu];
     _menuBackground=[[AniGlassView alloc] initWithInteractive:YES];
     [_floatingMenu addSubview:_menuBackground];
@@ -465,7 +503,7 @@
     UINavigationController* nav=(UINavigationController*)self.selectedViewController;
     BOOL visible=nav&&nav.topViewController&&(nav.viewControllers.count<=1||!nav.topViewController.hidesBottomBarWhenPushed);
     if(!visible){
-        _floatingMenu.hidden=YES;_menuVisible=NO;
+        _floatingMenu.hidden=YES;_continueBanner.hidden=YES;_menuVisible=NO;
         if(nav&&nav.additionalSafeAreaInsets.bottom>0){UIEdgeInsets i=nav.additionalSafeAreaInsets;i.bottom=0;nav.additionalSafeAreaInsets=i;}
         return;
     }
@@ -478,6 +516,18 @@
     CGFloat x=safe.left+10+MAX(0.0,(available-total)/2.0);
     // Keep the curved glass islands genuinely floating above the home indicator.
     _floatingMenu.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-14),w,h);
+    // One continue card on all four root tabs. Only the card and capsule
+    // reserve scroll clearance; videos/details retain their existing layouts.
+    CGFloat bannerHeight=search?_continueBanner.preferredHeight:0;
+    _continueBanner.hidden=bannerHeight<=0;
+    _continueBanner.host=nav.topViewController;
+    if(bannerHeight>0){
+        CGFloat bannerWidth=MIN(MAX(0,w-safe.left-safe.right-24),426);
+        CGFloat bannerX=safe.left+MAX(0,(w-safe.left-safe.right-bannerWidth)/2);
+        _continueBanner.frame=CGRectMake(bannerX,MAX(0,CGRectGetMinY(_floatingMenu.frame)-bannerHeight-8),bannerWidth,bannerHeight);
+        [self.view bringSubviewToFront:_continueBanner];
+    }
+    if(search)[self refreshProfileAvatars];
     _menuBackground.frame=CGRectMake(x,0,menuW,h);_menuBackground.layer.cornerRadius=h/2.0;
     _searchBackground.frame=CGRectMake(x+menuW+gap,0,side,h);_searchBackground.layer.cornerRadius=h/2.0;_searchBackground.hidden=!search;
     _floatingSearch.frame=_searchBackground.contentView.bounds;_floatingSearch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
@@ -489,7 +539,7 @@
     // On older UIKit, account for any residual safe-area reservation rather
     // than doubling it. Native iOS 18+ normally reserves only the system inset.
     UIEdgeInsets extra=nav.additionalSafeAreaInsets;
-    CGFloat required=ani_glass::additionalBottomInset(safe.bottom,nav.view.safeAreaInsets.bottom,extra.bottom,h);
+    CGFloat required=ani_glass::additionalBottomInset(safe.bottom,nav.view.safeAreaInsets.bottom,extra.bottom,h+(bannerHeight>0?bannerHeight+8:0));
     if(fabs(extra.bottom-required)>0.5){extra.bottom=required;nav.additionalSafeAreaInsets=extra;}
     NSInteger selected=(NSInteger)self.selectedIndex;if(selected<0||selected>3)selected=0;
     CGFloat inset=4,inner=MAX(0.0,menuW-2*inset),bh=h-2*inset;
@@ -533,7 +583,7 @@
     };
     BOOL doAnimate=animated&&_visualSelection>=0&&AniAnimationsEnabled();
     _visualSelection=selected;
-    if(doAnimate)[UIView animateWithDuration:.4 delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
+    if(doAnimate)[UIView animateWithDuration:AniMotionDuration(.4) delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
     else if(!_activePill.layer.animationKeys.count)updates();
     [self.view bringSubviewToFront:_floatingMenu];
 }
@@ -592,7 +642,7 @@
 }
 -(void)tabBarController:(UITabBarController*)tab didSelectViewController:(UIViewController*)vc{
     if(_visualSelection!=(NSInteger)self.selectedIndex)[self layoutFloatingMenuAnimated:YES];
-    if(AniAnimationsEnabled()){UISelectionFeedbackGenerator* feedback=[UISelectionFeedbackGenerator new];[feedback selectionChanged];UIView* v=vc.view;v.alpha=.92;[UIView animateWithDuration:.20 animations:^{v.alpha=1;}];}
+    if(AniAnimationsEnabled()){UISelectionFeedbackGenerator* feedback=[UISelectionFeedbackGenerator new];[feedback selectionChanged];UIView* v=vc.view;v.alpha=.92;[UIView animateWithDuration:AniMotionDuration(.20) animations:^{v.alpha=1;}];}
 }
 
 -(UIViewController*)inlineViewControllerForSearchViewController:(SearchViewController*)search_view_controller {
@@ -701,7 +751,9 @@
 }
 -(void)onMainFilterBarButtonPressed {
     [_main_search_view_controller endSearching];
-    [_main_nav_controller pushViewController:[FilterViewController new] animated:YES];
+    MainViewController* home=(MainViewController*)_main_search_view_controller.content_view_controller;
+    UIViewController* filters=[home isShowingRecommendations]?[[FilterViewController alloc] initWithRecommendationPreferences]:[FilterViewController new];
+    [_main_nav_controller pushViewController:filters animated:YES];
 }
 -(void)onDiscoverFilterBarButtonPressed {
     [_discover_search_view_controller endSearching];

@@ -15,6 +15,7 @@
 #import "AniDesign.h"
 #import "AniCommunityLinks.h"
 #import "ReleasesViewController.h"
+#import "AniRecommendations.h"
 #import "LoadableView.h"
 #import "FilterViewController.h"
 #import "CollectionsCollectionViewController.h"
@@ -96,6 +97,9 @@
 @property(nonatomic, retain) DiscoverOptionsView* options_view;
 @property(nonatomic, retain) ReleasesCollectionViewController* recomended_view_controller;
 @property(nonatomic, retain) NamedSectionView* recomended_section_view;
+@property(nonatomic,strong) AniRecommendationHeader* recommendationHeader;
+@property(nonatomic) NSUInteger recommendationGeneration;
+-(void)refreshRecommendations;
 @property(nonatomic, retain) ReleasesCollectionViewController* discussing_view_controller;
 @property(nonatomic, retain) NamedSectionView* discussing_section_view;
 @property(nonatomic, retain) ReleasesCollectionViewController* watching_view_controller;
@@ -526,6 +530,11 @@
 
     [self.view addSubview:_scroll_view];
     [_scroll_view addSubview:_content_stack_view];
+    _recommendationHeader=[[AniRecommendationHeader alloc] initWithSettingsHandler:^{
+        [weakSelf.navigationController pushViewController:[[FilterViewController alloc] initWithRecommendationPreferences] animated:YES];
+    }];
+    _recommendationHeader.translatesAutoresizingMaskIntoConstraints=NO;
+    [_content_stack_view addArrangedSubview:_recommendationHeader];
     [_content_stack_view addArrangedSubview:_recomended_section_view];
     UIButton* telegram=AniTelegramChannelButton();
     telegram.translatesAutoresizingMaskIntoConstraints=NO;
@@ -561,6 +570,7 @@
         [_interesting_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_interesting_view.heightAnchor constraintEqualToConstant:200],
         [_options_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_recommendationHeader.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_recomended_section_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_recomended_section_view.heightAnchor constraintEqualToConstant:290],
         [telegram.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
@@ -579,19 +589,17 @@
     [_watching_view_controller didMoveToParentViewController:self];
     [_collections_view_controller didMoveToParentViewController:self];
     [_comments_view_controller didMoveToParentViewController:self];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(recommendationPreferencesChanged:) name:AniRecommendationPreferencesChanged object:nil];
 }
 
 -(void)showRecommendations {
-    ReleasesViewController* vc=[[ReleasesViewController alloc] initWithPages:_api_proxy.api->search().recomendations(0)];
-    vc.title=NSLocalizedString(@"app.discover.recomended", @"");
-    [self.navigationController pushViewController:vc animated:YES];
+    [self.navigationController pushViewController:[AniRecommendationsViewController new] animated:YES];
 }
 
 -(void)refresh {
     [_interesting_view refresh];
     
-    ReleasesPageableDataProvider* recomended_data_provider = [[ReleasesPageableDataProvider alloc] initWithPages:_api_proxy.api->search().recomendations(0)];
-    [_recomended_view_controller setReleasesPageableDataProvider:recomended_data_provider];
+    [self refreshRecommendations];
     
     ReleasesPageableDataProvider* discussing_data_provider = [[ReleasesPageableDataProvider alloc] initWithPages:_api_proxy.api->search().discussing()];
     [_discussing_view_controller setReleasesPageableDataProvider:discussing_data_provider];
@@ -606,6 +614,17 @@
     [_comments_view_controller setDataProvider:comments_data_provider];
 }
 
+-(void)recommendationPreferencesChanged:(NSNotification*)note{[self refreshRecommendations];}
+-(void)refreshRecommendations {
+    [_recommendationHeader updatePreferences];NSUInteger generation=++_recommendationGeneration;
+    __weak DiscoverViewController* weakSelf=self;
+    auto pages=AniMakeRecommendationPages(_api_proxy.api,^(ani::recommendation::Source source,BOOL hasItems){
+        DiscoverViewController* owner=weakSelf;
+        if(owner&&owner.recommendationGeneration==generation)[owner.recommendationHeader updateSource:source hasItems:hasItems];
+    });
+    ReleasesPageableDataProvider* provider=[[ReleasesPageableDataProvider alloc] initWithPages:std::move(pages)];
+    [_recomended_view_controller setReleasesPageableDataProvider:provider];
+}
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
 }

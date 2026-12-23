@@ -9,5 +9,6 @@
 #import "SegmentedPageViewController.h"
 
 @interface MainViewController : UIViewController
+-(BOOL)isShowingRecommendations;
 
 @end

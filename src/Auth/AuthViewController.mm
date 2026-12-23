@@ -218,7 +218,7 @@
     NSLayoutConstraint* hero=[spacer.heightAnchor constraintEqualToAnchor:frame.heightAnchor multiplier:.27];
     hero.priority=749;hero.active=YES;
     UILabel* title=[self label:@"С возвращением!" size:30 weight:UIFontWeightBold color:UIColor.whiteColor];
-    UILabel* subtitle=[self label:@"Продолжи историю с того момента, где остановился." size:15 weight:UIFontWeightRegular color:lilac];
+    UILabel* subtitle=[self label:@"Продолжи с того места, где остановился." size:15 weight:UIFontWeightRegular color:lilac];
     [stack addArrangedSubview:title];[stack addArrangedSubview:subtitle];[stack setCustomSpacing:19 afterView:subtitle];
     _login_view=[TextErrorField new];_login_field=_login_view.field;
     _password_view=[TextErrorField new];_password_field=_password_view.field;

@@ -8,6 +8,7 @@
 #import "EpisodeSelectViewController.h"
 #import "LibanixartApi.h"
 #import "AppColor.h"
+#import "AniSelectionStyle.h"
 #import "StringCvt.h"
 #import "PlayerViewController.h"
 #import "LoadableView.h"
@@ -15,6 +16,8 @@
 
 @interface EpisodeViewCell : UITableViewCell
 @property(nonatomic, retain) UILabel* name_label;
+@property(nonatomic,strong) UILabel* detail_label;
+@property(nonatomic,strong) UIImageView* play_image;
 @property(nonatomic, retain) UIImageView* watched_image_view;
 
 +(NSString*)getIndentifier;
@@ -22,10 +25,11 @@
 -(instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuse_identifier;
 
 -(void)setName:(NSString*)name;
+-(void)setDetail:(NSString*)detail;
 -(void)setWatchedStatus:(BOOL)is_wached;
 @end
 
-@interface EpisodeSelectViewController () {
+@interface EpisodeSelectViewController () <LoadableViewDelegate> {
     anixart::ReleaseID _release_id;
     anixart::EpisodeTypeID _type_id;
     anixart::EpisodeSourceID _source_id;
@@ -57,37 +61,26 @@
     return self;
 }
 -(void)setup {
-    _name_label = [UILabel new];
-    
-    _watched_image_view = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"eye"]];
-    _watched_image_view.hidden = YES;
-    
-    [self.contentView addSubview:_name_label];
-    [self.contentView addSubview:_watched_image_view];
-    
-    _name_label.translatesAutoresizingMaskIntoConstraints = NO;
-    _watched_image_view.translatesAutoresizingMaskIntoConstraints = NO;
+    AniSelectionCard(self);
+    _name_label=AniSelectionLabel(UIFontTextStyleBody,UIFontWeightSemibold,NO);_name_label.numberOfLines=2;
+    _detail_label=AniSelectionLabel(UIFontTextStyleCaption1,UIFontWeightMedium,YES);
+    UIStackView* labels=AniSelectionStack(@[_name_label,_detail_label],UILayoutConstraintAxisVertical,4);labels.alignment=UIStackViewAlignmentFill;
+    _play_image=AniSelectionIcon(@"play.fill");_play_image.translatesAutoresizingMaskIntoConstraints=NO;
+    _watched_image_view=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
+    _watched_image_view.tintColor=[AppColorProvider primaryColor];_watched_image_view.contentMode=UIViewContentModeScaleAspectFit;
+    _watched_image_view.translatesAutoresizingMaskIntoConstraints=NO;
+    UIImageView* chevron=AniSelectionChevron();chevron.translatesAutoresizingMaskIntoConstraints=NO;
+    [self.contentView addSubview:_play_image];[self.contentView addSubview:labels];[self.contentView addSubview:_watched_image_view];[self.contentView addSubview:chevron];
     [NSLayoutConstraint activateConstraints:@[
-        [_name_label.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
-        [_name_label.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_name_label.trailingAnchor constraintLessThanOrEqualToAnchor:_watched_image_view.leadingAnchor constant:-12],
-        [_name_label.heightAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.heightAnchor],
-        
-        [_watched_image_view.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor],
-        [_watched_image_view.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_watched_image_view.widthAnchor constraintEqualToConstant:28],
-        [_watched_image_view.heightAnchor constraintEqualToConstant:20]
+      [_play_image.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:27],[_play_image.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],[_play_image.widthAnchor constraintEqualToConstant:40],[_play_image.heightAnchor constraintEqualToConstant:40],
+      [chevron.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-27],[chevron.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],[chevron.widthAnchor constraintEqualToConstant:20],
+      [_watched_image_view.trailingAnchor constraintEqualToAnchor:chevron.leadingAnchor constant:-4],[_watched_image_view.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],[_watched_image_view.widthAnchor constraintEqualToConstant:20],[_watched_image_view.heightAnchor constraintEqualToConstant:20],
+      [labels.leadingAnchor constraintEqualToAnchor:_play_image.trailingAnchor constant:12],[labels.trailingAnchor constraintEqualToAnchor:_watched_image_view.leadingAnchor constant:-6],[labels.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor]
     ]];
 }
--(void)setupLayout {
-    self.backgroundColor = [AppColorProvider backgroundColor];
-    _name_label.textColor = [AppColorProvider textColor];
-    _watched_image_view.tintColor = [AppColorProvider textSecondaryColor];
-}
-
--(void)setName:(NSString*)name {
-    _name_label.text = name;
-}
+-(void)setupLayout{}
+-(void)setName:(NSString*)name {_name_label.text=name;}
+-(void)setDetail:(NSString*)detail {_detail_label.text=detail;}
 
 -(void)setWatchedStatus:(BOOL)is_wached {
     _watched_image_view.hidden = !is_wached;
@@ -133,72 +126,46 @@
         refreshed=api->episodes().get_release_episodes(self->_release_id,self->_type_id,self->_source_id,anixart::Episode::Sort::FromLeast);
         return NO;
     } completion:^(BOOL failed){
-        if(!failed){self->_episodes=std::move(refreshed);[self applyEpisodeSorting];[self->_table_view reloadData];}
+        if(!failed){self->_episodes=std::move(refreshed);[self applyEpisodeSorting];[self updateSelectionHeader];[self->_table_view reloadData];}
     }];
 }
 
 -(void)preSetup {
     self.navigationItem.title = NSLocalizedString(@"app.episode_select.nav_item.title", "");
     
-    _loadable_view = [LoadableView new];
+    _loadable_view = [LoadableView new];_loadable_view.delegate=self;
     
     [self.view addSubview:_loadable_view];
     
     _loadable_view.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
+        [_loadable_view.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor multiplier:.88],[_loadable_view.heightAnchor constraintEqualToConstant:140],
         [_loadable_view.centerYAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerYAnchor],
         [_loadable_view.centerXAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerXAnchor]
     ]];
 }
 
 -(void)setup {
-    _table_view = [UITableView new];
+    if(_table_view){[self updateSelectionHeader];[_table_view reloadData];return;}
+    _table_view=[UITableView new];AniStyleSelectionTable(_table_view);
     [_table_view registerClass:EpisodeViewCell.class forCellReuseIdentifier:[EpisodeViewCell getIndentifier]];
-    _table_view.dataSource = self;
-    _table_view.delegate = self;
-    
-    _type_name_label = [UILabel new];
-    _type_name_label.text = [NSString stringWithFormat:@"%@ (%@)", _type_name, _source_name];
-    _type_name_label.font = [UIFont boldSystemFontOfSize:25];
-    
-    _header_view = [UIView new];
-    
-    [self.view addSubview:_table_view];
-    [_header_view addSubview:_type_name_label];
-    _table_view.tableHeaderView = _header_view;
-    
-    _table_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _header_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _type_name_label.translatesAutoresizingMaskIntoConstraints = NO;
+    _table_view.dataSource=self;_table_view.delegate=self;
+    [self.view addSubview:_table_view];_table_view.translatesAutoresizingMaskIntoConstraints=NO;
     [NSLayoutConstraint activateConstraints:@[
-        [_header_view.topAnchor constraintEqualToAnchor:_table_view.topAnchor],
-        [_header_view.leadingAnchor constraintEqualToAnchor:_table_view.layoutMarginsGuide.leadingAnchor],
-        [_header_view.trailingAnchor constraintEqualToAnchor:_table_view.layoutMarginsGuide.trailingAnchor],
-        [_header_view.heightAnchor constraintEqualToAnchor:_type_name_label.heightAnchor constant:5],
-        
-        [_type_name_label.leadingAnchor constraintEqualToAnchor:_header_view.leadingAnchor],
-        [_type_name_label.trailingAnchor constraintEqualToAnchor:_header_view.trailingAnchor],
-        
         [_table_view.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [_table_view.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
         [_table_view.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
         [_table_view.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
-    ]];
-    
-    [_header_view setNeedsLayout];
-    [_header_view layoutIfNeeded];
-    _table_view.tableHeaderView = _header_view;
+    ]];[self updateSelectionHeader];
 }
-
--(void)preSetupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
+-(void)updateSelectionHeader {
+    _table_view.tableHeaderView=AniSelectionHeader(_type_name.length?_type_name:@"Выбери серию",[NSString stringWithFormat:@"%@ · Серий: %lu",_source_name?:@"Источник",(unsigned long)_episodes.size()],@"film",(_table_view.bounds.size.width>1?_table_view.bounds.size.width:self.view.bounds.size.width));
+    AniSelectionSetEmpty(_table_view,_episodes.empty(),@"Пока нет доступных серий");
 }
-
--(void)setupLayout {
-    _table_view.backgroundColor = [AppColorProvider backgroundColor];
-    _type_name_label.textColor = [AppColorProvider textColor];
-}
-
+-(void)viewDidLayoutSubviews{[super viewDidLayoutSubviews];if(_table_view&&_table_view.bounds.size.width>1&&fabs(_table_view.tableHeaderView.bounds.size.width-_table_view.bounds.size.width)>1)[self updateSelectionHeader];}
+-(void)didReloadForLoadableView:(LoadableView*)view{[self loadEpisodes];}
+-(void)preSetupLayout {self.view.backgroundColor=[AppColorProvider backgroundColor];}
+-(void)setupLayout{}
 -(void)loadEpisodes {
     [_loadable_view startLoading];
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
@@ -223,26 +190,25 @@
     return _episodes.size();
 }
 -(CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return 50;
+    return AniSelectionRowHeight();
 }
 -(UITableViewCell *)tableView:(UITableView *)table_view cellForRowAtIndexPath:(NSIndexPath *)index_path {
     EpisodeViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[EpisodeViewCell getIndentifier] forIndexPath:index_path];
     NSInteger index = [index_path item];
+    if(index<0||index>=_episodes.size())return cell;
     anixart::Episode::Ptr episode = _episodes[index];
-    
     NSString* name=TO_NSSTRING(episode->name);
-    if(episode->is_filler)name=[name stringByAppendingString:@" · Филлер"];
     NSTimeInterval resume=[PlayerController savedPositionForReleaseID:_release_id sourceID:_source_id position:episode->position];
-    if(resume>2)name=[name stringByAppendingFormat:@"   ·   %02ld:%02ld",(long)resume/60,(long)resume%60];
-    [cell setName:name];
+    NSString* detail=resume>2?[NSString stringWithFormat:@"Продолжить · %02ld:%02ld",(long)resume/60,(long)resume%60]:(episode->is_watched?@"Просмотрено":@"Смотреть серию");
+    if(episode->is_filler)detail=[detail stringByAppendingString:@" · Филлер"];
+    [cell setName:name.length?name:[NSString stringWithFormat:@"Серия %d",episode->position]];[cell setDetail:detail];
     [cell setWatchedStatus:episode->is_watched];
 
     return cell;
 }
 
 -(UISwipeActionsConfiguration *)tableView:(UITableView *)table_view trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)index_path {
-    NSInteger index = [index_path item];
-    
+    NSInteger index = [index_path item];if(index<0||index>=_episodes.size())return nil;
     UIContextualAction* download_action = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:nil handler:^(UIContextualAction *action, UIView *source_view, void (^completion_handler)(BOOL actionPerformed)) {
         [self cellDownloadButtonActionPressed:index_path];
         completion_handler(true);
@@ -287,14 +253,16 @@
     NSLog(@"cellDownloadButtonActionPressed:%@", index_path);
 }
 -(void)cellChangeViewedActionPressed:(NSIndexPath*)index_path {
-    NSInteger index = [index_path item];
+    NSInteger index = [index_path item];if(index<0||index>=_episodes.size())return;
     EpisodeViewCell* cell = [_table_view cellForRowAtIndexPath:index_path];
     anixart::Episode::Ptr episode = _episodes[index];
     
     BOOL to_set_watched = !_episodes[index]->is_watched;
     /* pre set just for instant UI update. Then update to real state */
     episode->is_watched = to_set_watched;
-    [cell setWatchedStatus:to_set_watched];
+    [cell setWatchedStatus:to_set_watched];NSTimeInterval resume=[PlayerController savedPositionForReleaseID:_release_id sourceID:_source_id position:episode->position];
+    NSString* detail=resume>2?[NSString stringWithFormat:@"Продолжить · %02ld:%02ld",(long)resume/60,(long)resume%60]:(to_set_watched?@"Просмотрено":@"Смотреть серию");
+    if(episode->is_filler)detail=[detail stringByAppendingString:@" · Филлер"];[cell setDetail:detail];
     
     [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
         if (to_set_watched) {

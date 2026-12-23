@@ -25,6 +25,16 @@ int main() {
         const double contentEnd=screen-system-extra;
         assert(contentEnd<=barTop-8.);
     }
+    // Central continuation card adds exactly its height plus inter-card gap.
+    assert(ani_glass::additionalBottomInset(34.,34.,0.,56.+74.+8.)==160.);
+    assert(ani_glass::additionalBottomInset(34.,194.,160.,56.+74.+8.)==160.);
+    assert(ani_glass::additionalBottomInset(34.,194.,160.)==78.);
+    // The fixed track only scrolls by legal offsets. Middle selections center;
+    // outer selections retain adjacent items without exposing empty rails.
+    assert(ani_glass::categoryCenterOffset(40.,350.,700.)==0.);
+    assert(ani_glass::categoryCenterOffset(350.,350.,700.)==175.);
+    assert(ani_glass::categoryCenterOffset(670.,350.,700.)==350.);
+    assert(ani_glass::categoryCenterOffset(100.,400.,300.)==0.);
     auto compact=ani_glass::widths(300,true);
     assert(!compact.showCaption&&compact.selected==compact.idle);
 }

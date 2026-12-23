@@ -8,6 +8,7 @@
 #import "TypeSelectViewController.h"
 #import "LibanixartApi.h"
 #import "AppColor.h"
+#import "AniSelectionStyle.h"
 #import "StringCvt.h"
 #import "SourceSelectViewController.h"
 #import "LoadableView.h"
@@ -30,7 +31,7 @@
 
 @end
 
-@interface TypeSelectViewController () {
+@interface TypeSelectViewController () <LoadableViewDelegate> {
     anixart::ReleaseID _release_id;
     std::vector<anixart::EpisodeType::Ptr> _types;
 }
@@ -54,56 +55,25 @@
     return self;
 }
 -(void)setup {
-    _name_label = [UILabel new];
-    _ep_count_label = [UILabel new];
-    _view_image_view = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"eye"]];
-    
-    _view_count_label = [UILabel new];
-    _view_count_label.textAlignment = NSTextAlignmentRight;
-    
-    [self.contentView addSubview:_name_label];
-    [self.contentView addSubview:_ep_count_label];
-    [self.contentView addSubview:_view_image_view];
-    [self.contentView addSubview:_view_count_label];
-    
-    _name_label.translatesAutoresizingMaskIntoConstraints = NO;
-    _ep_count_label.translatesAutoresizingMaskIntoConstraints = NO;
-    _view_image_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _view_count_label.translatesAutoresizingMaskIntoConstraints = NO;
+    AniSelectionCard(self);
+    _name_label=AniSelectionLabel(UIFontTextStyleBody,UIFontWeightSemibold,NO);_name_label.numberOfLines=2;
+    _ep_count_label=AniSelectionLabel(UIFontTextStyleCaption1,UIFontWeightMedium,YES);
+    _view_count_label=AniSelectionLabel(UIFontTextStyleCaption1,UIFontWeightMedium,YES);[_view_count_label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    _view_image_view=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"eye" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightMedium]]];
+    _view_image_view.tintColor=[AppColorProvider primaryColor];_view_image_view.contentMode=UIViewContentModeCenter;
+    UIStackView* meta=AniSelectionStack(@[_ep_count_label,_view_image_view,_view_count_label],UILayoutConstraintAxisHorizontal,5);
+    UIStackView* labels=AniSelectionStack(@[_name_label,meta],UILayoutConstraintAxisVertical,4);labels.alignment=UIStackViewAlignmentLeading;
+    UIImageView* icon=AniSelectionIcon(@"waveform");icon.translatesAutoresizingMaskIntoConstraints=NO;
+    UIImageView* chevron=AniSelectionChevron();chevron.translatesAutoresizingMaskIntoConstraints=NO;
+    [self.contentView addSubview:icon];[self.contentView addSubview:labels];[self.contentView addSubview:chevron];
     [NSLayoutConstraint activateConstraints:@[
-        [_name_label.topAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.topAnchor],
-        [_name_label.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
-        [_name_label.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_name_label.widthAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.widthAnchor multiplier:0.35],
-        [_name_label.bottomAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.bottomAnchor],
-        
-        [_ep_count_label.topAnchor constraintEqualToAnchor:_name_label.topAnchor],
-        [_ep_count_label.leadingAnchor constraintEqualToAnchor:_name_label.trailingAnchor constant:5],
-        [_ep_count_label.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_ep_count_label.widthAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.widthAnchor multiplier:0.2],
-        [_ep_count_label.bottomAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.bottomAnchor],
-        
-        [_view_count_label.topAnchor constraintGreaterThanOrEqualToAnchor:_ep_count_label.topAnchor],
-        [_view_count_label.leadingAnchor constraintGreaterThanOrEqualToAnchor:_ep_count_label.trailingAnchor constant:5],
-        [_view_count_label.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_view_count_label.widthAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.widthAnchor multiplier:0.2],
-        [_view_count_label.bottomAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.bottomAnchor],
-        
-        [_view_image_view.leadingAnchor constraintEqualToAnchor:_view_count_label.trailingAnchor constant:5],
-        [_view_image_view.trailingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.trailingAnchor],
-        [_view_image_view.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
-        [_view_image_view.widthAnchor constraintEqualToConstant:28],
-        [_view_image_view.heightAnchor constraintEqualToConstant:20]
+      [icon.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:27],[icon.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],[icon.widthAnchor constraintEqualToConstant:40],[icon.heightAnchor constraintEqualToConstant:40],
+      [chevron.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:27*-1],[chevron.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],[chevron.widthAnchor constraintEqualToConstant:20],
+      [labels.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:12],[labels.trailingAnchor constraintEqualToAnchor:chevron.leadingAnchor constant:-9],[labels.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+      [_name_label.widthAnchor constraintLessThanOrEqualToAnchor:labels.widthAnchor],[meta.widthAnchor constraintLessThanOrEqualToAnchor:labels.widthAnchor],[_view_image_view.widthAnchor constraintEqualToConstant:16],[_view_image_view.heightAnchor constraintEqualToConstant:15]
     ]];
 }
--(void)setupLayout {
-    self.backgroundColor = [AppColorProvider backgroundColor];
-    _name_label.textColor = [AppColorProvider textColor];
-    _ep_count_label.textColor = [AppColorProvider textSecondaryColor];
-    _view_count_label.textColor = [AppColorProvider textSecondaryColor];
-    _view_image_view.tintColor = [AppColorProvider textSecondaryColor];
-}
-
+-(void)setupLayout{}
 -(void)setName:(NSString*)name {
     _name_label.text = name;
 }
@@ -138,7 +108,7 @@
 -(void)preSetup {
     self.navigationItem.title = NSLocalizedString(@"app.type_select.nav_item.title", "");
     
-    _loadable_view = [LoadableView new];
+    _loadable_view = [LoadableView new];_loadable_view.delegate=self;
     
     [self.view addSubview:_loadable_view];
     
@@ -150,7 +120,8 @@
 }
 
 -(void)setup {
-    _table_view = [UITableView new];
+    if(_table_view){[self updateSelectionHeader];[_table_view reloadData];return;}
+    _table_view = [UITableView new];AniStyleSelectionTable(_table_view);
     [_table_view registerClass:TypeViewCell.class forCellReuseIdentifier:[TypeViewCell getIndentifier]];
     _table_view.dataSource = self;
     _table_view.delegate = self;
@@ -164,7 +135,15 @@
         [_table_view.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [_table_view.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor]
     ]];
+    [self updateSelectionHeader];
 }
+-(void)updateSelectionHeader {
+    _table_view.tableHeaderView=AniSelectionHeader(@"Выбери озвучку",[NSString stringWithFormat:@"%lu вариантов · Свайп для закрепления",(unsigned long)_types.size()],@"headphones",(_table_view.bounds.size.width>1?_table_view.bounds.size.width:self.view.bounds.size.width));
+    AniSelectionSetEmpty(_table_view,_types.empty(),@"Пока нет доступных озвучек");
+}
+-(void)viewDidLayoutSubviews{[super viewDidLayoutSubviews];if(_table_view&&_table_view.bounds.size.width>1&&fabs(_table_view.tableHeaderView.bounds.size.width-_table_view.bounds.size.width)>1)[self updateSelectionHeader];}
+-(void)didReloadForLoadableView:(LoadableView*)view{[self loadTypes];}
+
 
 -(void)preSetupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
@@ -199,11 +178,12 @@
     return _types.size();
 }
 -(CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return 50;
+    return AniSelectionRowHeight();
 }
 -(UITableViewCell *)tableView:(UITableView *)table_view cellForRowAtIndexPath:(NSIndexPath *)index_path {
     TypeViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[TypeViewCell getIndentifier] forIndexPath:index_path];
     NSInteger index = [index_path item];
+    if(index<0||index>=_types.size())return cell;
     anixart::EpisodeType::Ptr& type = _types[index];
     
     [cell setName:[self isPinned:type->id]?[NSString stringWithFormat:@"📌 %@",TO_NSSTRING(type->name)]:TO_NSSTRING(type->name)];
@@ -221,14 +201,14 @@
         NSMutableArray* pins=[[NSUserDefaults.standardUserDefaults arrayForKey:key] mutableCopy]?:[NSMutableArray array];
         NSNumber* val=@(static_cast<int64_t>(id_));if([pins containsObject:val])[pins removeObject:val];else [pins addObject:val];
         [NSUserDefaults.standardUserDefaults setObject:pins forKey:key];[self sortPinned];[table reloadData];done(YES);
-    }];action.backgroundColor=UIColor.systemPurpleColor;
+    }];action.backgroundColor=[AppColorProvider primaryColor];
     return [UISwipeActionsConfiguration configurationWithActions:@[action]];
 }
 -(void)tableView:(UITableView *)table_view didSelectRowAtIndexPath:(NSIndexPath *)index_path {
     [table_view deselectRowAtIndexPath:index_path animated:YES];
     NSInteger index = [index_path item];
+    if(index<0||index>=_types.size())return;
     anixart::EpisodeType::Ptr& type = _types[index];
-    
     [self.navigationController pushViewController:[[SourceSelectViewController alloc] initWithReleaseID:_release_id typeID:type->id typeName:TO_NSSTRING(type->name)] animated:YES];
 }
 

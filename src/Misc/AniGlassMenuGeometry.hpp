@@ -7,6 +7,9 @@ inline double additionalBottomInset(double windowInset,double currentSafeInset,d
     const double base=std::max(0.0,currentSafeInset-previousExtra);
     return std::max(0.0,windowInset+overlayHeight+gap+breathingRoom-base);
 }
+inline double categoryCenterOffset(double mid,double viewport,double content) {
+    return std::max(0.0,std::min(mid-viewport/2.0,std::max(0.0,content-viewport)));
+}
 struct MenuWidths { double selected, idle; bool showCaption; };
 inline MenuWidths widths(double inner,bool compact) {
     inner=std::max(0.0,inner);

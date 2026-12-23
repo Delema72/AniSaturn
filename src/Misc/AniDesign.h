@@ -14,3 +14,16 @@ FOUNDATION_EXPORT UIColor* AniGlassSelectionColor(void);
 @end
 @interface AniSnowView : UIView
 @end
+
+typedef NS_ENUM(NSInteger, AniAmbientEffect) {
+    AniAmbientEffectPalette, AniAmbientEffectOff, AniAmbientEffectStars, AniAmbientEffectSnow,
+    AniAmbientEffectSeasonal, AniAmbientEffectMidnight, AniAmbientEffectPetals, AniAmbientEffectFireflies
+};
+typedef NS_ENUM(NSInteger, AniMotionStyle) {
+    AniMotionStyleStandard, AniMotionStyleSoft, AniMotionStyleOff
+};
+FOUNDATION_EXPORT AniAmbientEffect AniCurrentAmbientEffect(void);
+FOUNDATION_EXPORT void AniSetAmbientEffect(AniAmbientEffect effect);
+FOUNDATION_EXPORT AniMotionStyle AniCurrentMotionStyle(void);
+FOUNDATION_EXPORT void AniSetMotionStyle(AniMotionStyle style);
+FOUNDATION_EXPORT NSTimeInterval AniMotionDuration(NSTimeInterval base);
