@@ -159,23 +159,13 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 )
 
 set(ASSET_CATALOG "${RES_DIR}/Assets.xcassets")
-# Keep the selected icon art checked in as a portable text asset, then create
-# a full-size, opaque PNG for Apple's asset compiler without modifying sources.
-set(BRAND_ART "${CMAKE_CURRENT_SOURCE_DIR}/${RES_DIR}/AnideluxBrand1024.b64")
-if(APPLE AND EXISTS "${BRAND_ART}")
-    set(GENERATED_ASSET_DIR "${CMAKE_CURRENT_BINARY_DIR}/anidelux-assets")
-    file(MAKE_DIRECTORY "${GENERATED_ASSET_DIR}")
-    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/${RES_DIR}/Assets.xcassets" DESTINATION "${GENERATED_ASSET_DIR}")
-    execute_process(COMMAND /usr/bin/base64 -D -i "${BRAND_ART}" -o "${GENERATED_ASSET_DIR}/AnideluxBrand.jpg" RESULT_VARIABLE BRAND_DECODE)
-    if(NOT BRAND_DECODE EQUAL 0)
-        message(FATAL_ERROR "Could not decode Anidelux brand icon")
-    endif()
-    set(ASSET_CATALOG "${GENERATED_ASSET_DIR}/Assets.xcassets")
-    execute_process(COMMAND /usr/bin/sips -s format png "${GENERATED_ASSET_DIR}/AnideluxBrand.jpg" --out "${ASSET_CATALOG}/AppIcon.appiconset/Anidelux-1024.png" RESULT_VARIABLE BRAND_ICON)
-    if(NOT BRAND_ICON EQUAL 0)
-        message(FATAL_ERROR "Could not generate Anidelux brand icon")
-    endif()
-endif()
+# The opaque 1024 px icon is the single source for the asset catalog and
+# the offline brand image shown in the app. No artwork is downloaded at runtime.
+set(BRAND_ICON "${CMAKE_CURRENT_SOURCE_DIR}/${ASSET_CATALOG}/AppIcon.appiconset/Anidelux-1024.png")
+set(BRAND_RESOURCE "${CMAKE_CURRENT_BINARY_DIR}/AnideluxBrand.png")
+configure_file("${BRAND_ICON}" "${BRAND_RESOURCE}" COPYONLY)
+set_source_files_properties("${BRAND_RESOURCE}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+target_sources(${PROJECT_NAME} PRIVATE "${BRAND_RESOURCE}")
 if(EXISTS ${ASSET_CATALOG})
     set_source_files_properties(${ASSET_CATALOG} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
     target_sources(${PROJECT_NAME} PRIVATE ${ASSET_CATALOG})
