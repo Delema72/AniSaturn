@@ -13,7 +13,7 @@ try:
     runtime,device=next(((r,d) for r,d in phones if "Pro Max" in d["name"]),phones[0])
     udid=device["udid"]
     sdk=cmd("xcrun","--sdk","iphonesimulator","--show-sdk-path").strip()
-    cmd("xcrun","--sdk","iphonesimulator","clang++","-target","arm64-apple-ios26.0-simulator","-isysroot",sdk,"-fobjc-arc","-std=c++20","-Isrc/Misc","tests/AniGlassSmoke.mm","src/Misc/AniDesign.mm","src/Misc/AppColor.mm","-framework","UIKit","-framework","Foundation","-framework","QuartzCore","-o",str(out/"GlassSmoke"))
+    cmd("xcrun","--sdk","iphonesimulator","clang++","-target","arm64-apple-ios26.0-simulator","-isysroot",sdk,"-fobjc-arc","-std=c++20","-Isrc/Misc","tests/AniGlassSmoke.mm","src/Misc/AniDesign.mm","src/Misc/AppColor.mm","-framework","UIKit","-framework","Foundation","-framework","QuartzCore","-framework","CoreGraphics","-o",str(out/"GlassSmoke"))
     plist={"CFBundleIdentifier":"com.anidelux.glass-smoke","CFBundleExecutable":"GlassSmoke","CFBundleName":"GlassSmoke","CFBundlePackageType":"APPL","CFBundleVersion":"1","CFBundleShortVersionString":"1.0","MinimumOSVersion":"26.0","UIDeviceFamily":[1],"UILaunchScreen":{}}
     (out/"Info.plist").write_bytes(plistlib.dumps(plist))
     cmd("codesign","--force","--sign","-",str(out))

@@ -74,3 +74,16 @@ workflows:
       - Anidelux.ipa
       - build.log
       - GlassSmoke.png
+  glass-visual-check:
+    name: Anidelux Liquid Glass visual check
+    instance_type: mac_mini_m2
+    max_build_duration: 12
+    environment:
+      xcode: 26.3
+    scripts:
+      - name: Native Liquid Glass visual smoke test
+        script: |
+          python3 tests/render_glass_smoke.py
+          test -f GlassSmoke.png
+    artifacts:
+      - GlassSmoke.png
