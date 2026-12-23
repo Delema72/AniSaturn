@@ -20,6 +20,8 @@
 #import "ProfileViewController.h"
 #import "SettingsViewController.h"
 #import "ReleasesViewController.h"
+#import "ReleaseViewController.h"
+#import <QuartzCore/QuartzCore.h>
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
 #import "AniDesign.h"
@@ -51,20 +53,68 @@
 -(void)setQuery:(NSString*)query;
 @end
 
-// Hide the main floating menu when a detail screen is pushed.
+// Keep the capsule on browsing details; playback and editors keep the
+// existing full-screen / isolated navigation behavior.
 @interface AniRootNavigationController : UINavigationController
 @end
 @implementation AniRootNavigationController
+-(void)notifyMenuLayout {
+    [self.tabBarController.view setNeedsLayout];
+    id<UIViewControllerTransitionCoordinator> transition=self.transitionCoordinator;
+    __weak UINavigationController* weakSelf=self;
+    if(transition)[transition animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){
+        [weakSelf.tabBarController.view setNeedsLayout];
+    }];
+}
 -(void)pushViewController:(UIViewController*)vc animated:(BOOL)animated{
-    if(self.viewControllers.count)vc.hidesBottomBarWhenPushed=YES;
-    [super pushViewController:vc animated:animated];
+    if(self.viewControllers.count){
+        BOOL browsing=[vc isKindOfClass:ReleaseViewController.class]||[vc isKindOfClass:ProfileViewController.class]||[vc isKindOfClass:SettingsViewController.class];
+        if([vc isKindOfClass:SearchViewController.class]){
+            UIViewController* content=((SearchViewController*)vc).content_view_controller;
+            browsing=[content isKindOfClass:ProfileViewController.class];
+        }
+        vc.hidesBottomBarWhenPushed=!browsing;
+    }
+    [super pushViewController:vc animated:animated];[self notifyMenuLayout];
+}
+-(UIViewController*)popViewControllerAnimated:(BOOL)animated{
+    UIViewController* popped=[super popViewControllerAnimated:animated];[self notifyMenuLayout];return popped;
+}
+-(NSArray<UIViewController*>*)popToRootViewControllerAnimated:(BOOL)animated{
+    NSArray<UIViewController*>* popped=[super popToRootViewControllerAnimated:animated];[self notifyMenuLayout];return popped;
+}
+@end
+
+// Own the visuals and touch regions instead of trying to resize UIKit's
+// private tab-bar buttons. UIKit still owns child-controller lifecycle and
+// the system tab bar's safe-area reservation.
+@interface AniMenuButton : UIButton
+@property(nonatomic,strong) UIImageView* glyph;
+@property(nonatomic,strong) UILabel* caption;
+@end
+@implementation AniMenuButton
+-(instancetype)init{
+    if((self=[super init])){
+        self.clipsToBounds=YES;self.isAccessibilityElement=YES;
+        _glyph=[UIImageView new];_glyph.contentMode=UIViewContentModeScaleAspectFit;
+        _glyph.userInteractionEnabled=NO;[self addSubview:_glyph];
+        _caption=[UILabel new];_caption.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        _caption.adjustsFontSizeToFitWidth=YES;_caption.minimumScaleFactor=.8;_caption.userInteractionEnabled=NO;
+        [self addSubview:_caption];
+    }return self;
 }
 @end
 @interface MainTabBarController () <UITabBarControllerDelegate>
 @property(nonatomic,strong) SearchViewController* feedSearch;
 @property(nonatomic,strong) AniFeedViewController* feedController;
 @property(nonatomic,strong) UIViewController* searchAction;
+@property(nonatomic,strong) UIView* floatingMenu;
 @property(nonatomic,strong) UIVisualEffectView* menuBackground;
+@property(nonatomic,strong) UIVisualEffectView* searchBackground;
+@property(nonatomic,strong) UIView* activePill;
+@property(nonatomic,strong) NSArray<AniMenuButton*>* menuButtons;
+@property(nonatomic,strong) UIButton* floatingSearch;
+@property(nonatomic) NSInteger visualSelection;
 @property(nonatomic,strong) NSMutableArray<LoadableImageView*>* avatars;
 @property(nonatomic, strong) LibanixartApi* api_proxy;
 @property(nonatomic, strong) AppDataController* app_data_controller;
@@ -288,24 +338,139 @@
     [a addAction:[UIAlertAction actionWithTitle:@"Редактировать" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[(UINavigationController*)self.selectedViewController pushViewController:[SettingsProfileViewController new] animated:YES];}]];
     [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:AniAnimationsEnabled() completion:nil];
 }
+-(UIColor*)pillTint {
+    return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* trait){
+        return trait.userInterfaceStyle==UIUserInterfaceStyleDark?
+          [UIColor colorWithRed:.31 green:.27 blue:.37 alpha:1]:
+          [UIColor colorWithRed:.89 green:.85 blue:.96 alpha:1];
+    }];
+}
+-(void)setupFloatingMenu {
+    if(_floatingMenu)return;
+    _floatingMenu=[UIView new];_floatingMenu.backgroundColor=UIColor.clearColor;
+    _floatingMenu.accessibilityViewIsModal=NO;
+    [self.tabBar addSubview:_floatingMenu];
+    _menuBackground=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    _menuBackground.layer.cornerRadius=25;_menuBackground.layer.cornerCurve=kCACornerCurveContinuous;_menuBackground.clipsToBounds=YES;
+    [_floatingMenu addSubview:_menuBackground];
+    _activePill=[UIView new];_activePill.backgroundColor=[self pillTint];_activePill.layer.cornerCurve=kCACornerCurveContinuous;
+    _activePill.userInteractionEnabled=NO;_activePill.isAccessibilityElement=NO;[_menuBackground.contentView addSubview:_activePill];
+    NSArray<NSString*>* labels=@[@"Главная",@"Обзор",@"Закладки",@"Лента"];
+    NSMutableArray<AniMenuButton*>* buttons=[NSMutableArray arrayWithCapacity:4];
+    for(NSInteger n=0;n<4;n++){
+        AniMenuButton* b=[AniMenuButton new];b.tag=n;b.caption.text=labels[n];b.accessibilityLabel=labels[n];
+        b.accessibilityTraits=UIAccessibilityTraitButton;[b addTarget:self action:@selector(floatingTabTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [_menuBackground.contentView addSubview:b];[buttons addObject:b];
+    }
+    _menuButtons=[buttons copy];
+    _searchBackground=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    _searchBackground.clipsToBounds=YES;[_floatingMenu addSubview:_searchBackground];
+    _floatingSearch=[UIButton buttonWithType:UIButtonTypeSystem];
+    [_floatingSearch setImage:[UIImage systemImageNamed:@"magnifyingglass" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    _floatingSearch.accessibilityLabel=@"Поиск";[_floatingSearch addTarget:self action:@selector(floatingSearchTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [_searchBackground.contentView addSubview:_floatingSearch];
+    self.tabBar.accessibilityElements=[_menuButtons arrayByAddingObject:_floatingSearch];
+    _visualSelection=-1;
+}
 -(void)setupLayout {
-    self.view.backgroundColor=[AppColorProvider backgroundColor];self.tabBar.tintColor=[AppColorProvider primaryColor];self.tabBar.unselectedItemTintColor=[AppColorProvider textSecondaryColor];
-    UITabBarAppearance* appearance=[UITabBarAppearance new];[appearance configureWithTransparentBackground];appearance.backgroundColor=UIColor.clearColor;appearance.shadowColor=UIColor.clearColor;
+    self.view.backgroundColor=[AppColorProvider backgroundColor];
+    // All five system tab-bar items are invisible under the app-owned menu.
+    // They remain to keep native safe-area, push/pop and controller selection.
+    self.tabBar.tintColor=UIColor.clearColor;self.tabBar.unselectedItemTintColor=UIColor.clearColor;
+    UITabBarAppearance* appearance=[UITabBarAppearance new];[appearance configureWithTransparentBackground];
+    appearance.backgroundColor=UIColor.clearColor;appearance.shadowColor=UIColor.clearColor;appearance.selectionIndicatorTintColor=UIColor.clearColor;
+    for(UITabBarItemAppearance* item in @[appearance.stackedLayoutAppearance,appearance.inlineLayoutAppearance,appearance.compactInlineLayoutAppearance]){
+        item.normal.iconColor=UIColor.clearColor;
+        item.selected.iconColor=UIColor.clearColor;
+        item.normal.titleTextAttributes=@{NSForegroundColorAttributeName:UIColor.clearColor};
+        item.selected.titleTextAttributes=@{NSForegroundColorAttributeName:UIColor.clearColor};
+    }
     self.tabBar.standardAppearance=appearance;if(@available(iOS 15.0,*))self.tabBar.scrollEdgeAppearance=appearance;
-    if(!_menuBackground){_menuBackground=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];_menuBackground.userInteractionEnabled=NO;_menuBackground.layer.cornerRadius=25;_menuBackground.clipsToBounds=YES;[self.tabBar insertSubview:_menuBackground atIndex:0];}
-    _menuBackground.contentView.backgroundColor=[[AppColorProvider foregroundColor1] colorWithAlphaComponent:.85];
-    self.tabBar.backgroundColor=[AppColorProvider backgroundColor];
+    self.tabBar.backgroundColor=UIColor.clearColor;
+    [self setupFloatingMenu];
+    _menuBackground.contentView.backgroundColor=[[AppColorProvider foregroundColor1] colorWithAlphaComponent:.92];
+    _searchBackground.contentView.backgroundColor=_menuBackground.contentView.backgroundColor;
+    _activePill.backgroundColor=[self pillTint];_floatingSearch.tintColor=[AppColorProvider textColor];
     for(id nav in @[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,self.viewControllers[3]]){
         UINavigationBarAppearance* bar=[UINavigationBarAppearance new];[bar configureWithOpaqueBackground];bar.backgroundColor=[AppColorProvider backgroundColor];bar.shadowColor=UIColor.clearColor;bar.titleTextAttributes=@{NSForegroundColorAttributeName:[AppColorProvider textColor]};((UINavigationController*)nav).navigationBar.standardAppearance=bar;((UINavigationController*)nav).navigationBar.scrollEdgeAppearance=bar;((UINavigationController*)nav).navigationBar.tintColor=[AppColorProvider primaryColor];
     }
 }
+-(void)layoutFloatingMenuAnimated:(BOOL)animated {
+    if(!_floatingMenu||!_menuButtons.count)return;
+    CGRect b=self.tabBar.bounds;CGFloat w=CGRectGetWidth(b),top=CGRectGetHeight(b)-self.tabBar.safeAreaInsets.bottom;
+    if(w<1||top<1)return;
+    _floatingMenu.frame=b;
+    CGFloat h=MIN(50.0,MAX(36.0,top-4.0));
+    CGFloat y=MAX(0.0,(top-h)*.5);
+    UINavigationController* nav=(UINavigationController*)self.selectedViewController;
+    BOOL search=[nav.topViewController isKindOfClass:SearchViewController.class];
+    CGFloat available=MAX(0.0,w-self.tabBar.safeAreaInsets.left-self.tabBar.safeAreaInsets.right-20.0);
+    CGFloat total=MIN(available,504.0),gap=8.0,side=search?h:0;
+    CGFloat menuW=MAX(0.0,total-(search?side+gap:0));
+    CGFloat x=self.tabBar.safeAreaInsets.left+10+MAX(0.0,(available-total)/2.0);
+    _menuBackground.frame=CGRectMake(x,y,menuW,h);_menuBackground.layer.cornerRadius=h/2.0;
+    _searchBackground.frame=CGRectMake(x+menuW+gap,y,side,h);_searchBackground.layer.cornerRadius=h/2.0;_searchBackground.hidden=!search;
+    _floatingSearch.frame=_searchBackground.contentView.bounds;_floatingSearch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    self.tabBar.accessibilityElements=search?[_menuButtons arrayByAddingObject:_floatingSearch]:_menuButtons;
+    NSInteger selected=(NSInteger)self.selectedIndex;if(selected<0||selected>3)selected=0;
+    CGFloat inset=4,inner=MAX(0.0,menuW-2*inset),bh=h-2*inset;
+    BOOL compact=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.compact"]||inner<217;
+    CGFloat target=compact?inner/4.0:MIN(145.0,MAX(inner/4.0,inner-3*44.0));
+    CGFloat rest=(inner-target)/3.0;
+    NSArray* normal=@[@"house",@"safari",@"bookmark",@"newspaper"];
+    NSArray* filled=@[@"house.fill",@"safari.fill",@"bookmark.fill",@"newspaper.fill"];
+    CGRect pill=CGRectZero;
+    NSMutableArray<NSValue*>* frames=[NSMutableArray arrayWithCapacity:4];
+    CGFloat pos=inset;
+    for(NSInteger n=0;n<4;n++){
+        CGFloat width=n==selected?target:rest;
+        CGRect frame=CGRectMake(pos,inset,width,bh);pos+=width;
+        [frames addObject:[NSValue valueWithCGRect:frame]];
+        if(n==selected)pill=frame;
+        AniMenuButton* button=_menuButtons[n];
+        button.glyph.image=[UIImage systemImageNamed:(n==selected?filled[n]:normal[n]) withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:n==selected?UIImageSymbolWeightSemibold:UIImageSymbolWeightMedium]];
+        button.glyph.tintColor=n==selected?[AppColorProvider textColor]:[AppColorProvider textSecondaryColor];
+        button.caption.textColor=[AppColorProvider textColor];
+        button.accessibilityTraits=UIAccessibilityTraitButton|(n==selected?UIAccessibilityTraitSelected:0);
+    }
+    void(^updates)(void)=^{
+        self.activePill.frame=pill;self.activePill.layer.cornerRadius=bh/2.0;
+        for(NSInteger n=0;n<4;n++){
+            AniMenuButton* button=self.menuButtons[n];CGRect f=[frames[n] CGRectValue];
+            // The highlight sits inset, but the touch region spans the whole bar.
+            button.frame=CGRectMake(f.origin.x,0,f.size.width,h);
+            BOOL expanded=n==selected&&!compact;CGFloat icon=21.0;
+            CGFloat labelW=expanded?MIN(MAX(0.0,f.size.width-icon-18.0),ceil([button.caption.text sizeWithAttributes:@{NSFontAttributeName:button.caption.font}].width)+1):0;
+            CGFloat start=expanded?MAX(6.0,(f.size.width-icon-6-labelW)/2.0):(f.size.width-icon)/2.0;
+            button.glyph.frame=CGRectMake(start,(h-icon)/2.0,icon,icon);
+            button.caption.frame=CGRectMake(start+icon+6,0,labelW,h);
+            button.caption.alpha=expanded?1:0;
+        }
+    };
+    BOOL doAnimate=animated&&_visualSelection>=0&&AniAnimationsEnabled();
+    _visualSelection=selected;
+    if(doAnimate)[UIView animateWithDuration:.48 delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
+    else if(!_activePill.layer.animationKeys.count)updates();
+    [self.tabBar bringSubviewToFront:_floatingMenu];
+}
 -(void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];CGRect b=self.tabBar.bounds;CGFloat h=MAX(44,b.size.height-self.tabBar.safeAreaInsets.bottom);_menuBackground.frame=CGRectMake(10,1,MAX(0,b.size.width-20),MAX(0,h-2));[self.tabBar sendSubviewToBack:_menuBackground];
+    [super viewDidLayoutSubviews];[self layoutFloatingMenuAnimated:NO];
+}
+-(void)floatingTabTapped:(AniMenuButton*)button {
+    NSInteger index=button.tag;if(index<0||index>=4||index>=self.viewControllers.count)return;
+    UIViewController* vc=self.viewControllers[index];BOOL same=vc==self.selectedViewController;
+    if(![self tabBarController:self shouldSelectViewController:vc])return;
+    if(same)return;
+    self.selectedIndex=index;[self layoutFloatingMenuAnimated:YES];
+    [self tabBarController:self didSelectViewController:vc];
+}
+-(void)floatingSearchTapped:(UIButton*)button {
+    [self tabBarController:self shouldSelectViewController:_searchAction];
 }
 -(void)applyCompactMenu {
-    BOOL compact=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.compact"];
     NSArray* labels=@[@"Главная",@"Обзор",@"Закладки",@"Лента",@"Поиск"];
-    for(NSUInteger i=0;i<self.viewControllers.count;i++){UITabBarItem* item=self.viewControllers[i].tabBarItem;item.title=compact?@"":labels[i];item.accessibilityLabel=labels[i];item.imageInsets=compact?UIEdgeInsetsMake(5,0,-5,0):UIEdgeInsetsZero;}
+    for(NSUInteger i=0;i<self.viewControllers.count&&i<labels.count;i++){UITabBarItem* item=self.viewControllers[i].tabBarItem;item.title=labels[i];item.accessibilityLabel=labels[i];}
+    [self layoutFloatingMenuAnimated:NO];
 }
 -(void)onDesignChanged:(NSNotification*)n{[self applyCompactMenu];[self setupLayout];[self.view setNeedsLayout];}
 -(BOOL)tabBarController:(UITabBarController*)tab shouldSelectViewController:(UIViewController*)vc{
@@ -322,6 +487,7 @@
     for(UIView* sub in view.subviews)[self scrollToTop:sub];
 }
 -(void)tabBarController:(UITabBarController*)tab didSelectViewController:(UIViewController*)vc{
+    if(_visualSelection!=(NSInteger)self.selectedIndex)[self layoutFloatingMenuAnimated:YES];
     if(AniAnimationsEnabled()){UISelectionFeedbackGenerator* feedback=[UISelectionFeedbackGenerator new];[feedback selectionChanged];UIView* v=vc.view;v.alpha=.92;[UIView animateWithDuration:.20 animations:^{v.alpha=1;}];}
 }
 

@@ -25,7 +25,41 @@
 #import "NamedSectionView.h"
 #import "ReleaseRelatedTableViewController.h"
 #import "ReleasesViewController.h"
+#import <QuartzCore/QuartzCore.h>
 
+// A restrained poster-colour wash gives each release its own atmosphere.
+// Sample the already-loaded poster locally; no second image request.
+@interface AniReleasePosterView : LoadableImageView
+@property(nonatomic,copy) void(^posterChanged)(UIImage*);
+@end
+@implementation AniReleasePosterView
+-(void)setImage:(UIImage*)image{
+    [super setImage:image];if(self.posterChanged)self.posterChanged(image);
+}
+@end
+@interface AniReleaseAtmosphereView : UIView
+@end
+@implementation AniReleaseAtmosphereView
++(Class)layerClass{return CAGradientLayer.class;}
+@end
+static UIColor* AniPosterAverage(UIImage* image){
+    if(!image.CGImage)return nil;
+    unsigned char rgba[4]={0};
+    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx=CGBitmapContextCreate(rgba,1,1,8,4,space,(CGBitmapInfo)(kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big));
+    CGColorSpaceRelease(space);
+    if(!ctx)return nil;
+    CGContextSetInterpolationQuality(ctx,kCGInterpolationHigh);
+    CGContextDrawImage(ctx,CGRectMake(0,0,1,1),image.CGImage);
+    CGContextRelease(ctx);
+    if(rgba[3]<32)return nil;
+    CGFloat alpha=rgba[3];return [UIColor colorWithRed:MIN(1.0,rgba[0]/alpha) green:MIN(1.0,rgba[1]/alpha) blue:MIN(1.0,rgba[2]/alpha) alpha:1];
+}
+static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
+    CGFloat r1=0,g1=0,b1=0,aa=1,r2=0,g2=0,b2=0,bb=1;
+    if(![a getRed:&r1 green:&g1 blue:&b1 alpha:&aa]||![b getRed:&r2 green:&g2 blue:&b2 alpha:&bb])return a;
+    return [UIColor colorWithRed:r1*(1-mix)+r2*mix green:g1*(1-mix)+g2*mix blue:b1*(1-mix)+b2*mix alpha:1];
+}
 @class ReleaseRatingView;
 @class ReleaseVideoBlocksView;
 @class ReleasePreviewsView;
@@ -164,7 +198,10 @@
 @property(nonatomic, retain) LoadableView* loading_view;
 @property(nonatomic, retain) UIStackView* content_stack_view;
 
-@property(nonatomic, retain) LoadableImageView* release_image_view;
+@property(nonatomic, retain) AniReleasePosterView* release_image_view;
+@property(nonatomic,strong) AniReleaseAtmosphereView* atmosphere;
+@property(nonatomic,strong) UIColor* posterAccent;
+@property(nonatomic,strong) UIView* noteCard;
 @property(nonatomic, retain) UILabel* title_label;
 @property(nonatomic, retain) UILabel* orig_title_label;
 @property(nonatomic, retain) UIStackView* actions_stack_view;
@@ -283,8 +320,12 @@
 
 -(void)setup {
     _image_view = [[UIImageView alloc] initWithImage:_image];
+    _image_view.contentMode=UIViewContentModeScaleAspectFit;
+    self.layoutMargins=UIEdgeInsetsMake(13,15,13,15);
     _content_label = [UILabel new];
     _content_label.text = _content;
+    _content_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _content_label.adjustsFontForContentSizeCategory=YES;
     _content_label.numberOfLines = 0;
     
     [self addSubview:_image_view];
@@ -293,19 +334,23 @@
     _image_view.translatesAutoresizingMaskIntoConstraints = NO;
     _content_label.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
-        [_image_view.topAnchor constraintEqualToAnchor:self.layoutMarginsGuide.topAnchor],
+        [_image_view.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [_image_view.topAnchor constraintGreaterThanOrEqualToAnchor:self.layoutMarginsGuide.topAnchor],
+        [_image_view.bottomAnchor constraintLessThanOrEqualToAnchor:self.layoutMarginsGuide.bottomAnchor],
         [_image_view.leadingAnchor constraintEqualToAnchor:self.layoutMarginsGuide.leadingAnchor],
         [_image_view.widthAnchor constraintEqualToConstant:22],
+        [_image_view.heightAnchor constraintEqualToConstant:22],
         
         [_content_label.topAnchor constraintEqualToAnchor:self.layoutMarginsGuide.topAnchor],
-        [_content_label.leadingAnchor constraintEqualToAnchor:_image_view.trailingAnchor constant:5],
+        [_content_label.leadingAnchor constraintEqualToAnchor:_image_view.trailingAnchor constant:14],
         [_content_label.trailingAnchor constraintEqualToAnchor:self.layoutMarginsGuide.trailingAnchor],
         [_content_label.bottomAnchor constraintEqualToAnchor:self.layoutMarginsGuide.bottomAnchor]
     ]];
 }
 
 -(void)setupLayout {
-    _image_view.tintColor = [AppColorProvider textSecondaryColor];
+    self.backgroundColor=[AppColorProvider foregroundColor1];
+    _image_view.tintColor = [AppColorProvider primaryColor];
     _content_label.textColor = [AppColorProvider textColor];
 }
 
@@ -834,13 +879,29 @@
     
     _content_stack_view = [UIStackView new];
     _content_stack_view.axis = UILayoutConstraintAxisVertical;
-    _content_stack_view.distribution = UIStackViewDistributionEqualSpacing;
+    _content_stack_view.distribution = UIStackViewDistributionFill;
     _content_stack_view.alignment = UIStackViewAlignmentCenter;
     _content_stack_view.spacing = 12;
-    _content_stack_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 10, 0, 10);
-    
-    _release_image_view = [LoadableImageView new];
-    _release_image_view.layer.cornerRadius = 20.0;
+    _content_stack_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14, 16, 24, 16);
+    _content_stack_view.layoutMarginsRelativeArrangement=YES;
+
+    _atmosphere=[AniReleaseAtmosphereView new];_atmosphere.userInteractionEnabled=NO;
+    _atmosphere.translatesAutoresizingMaskIntoConstraints=NO;[_scroll_view addSubview:_atmosphere];
+    [NSLayoutConstraint activateConstraints:@[
+        [_atmosphere.topAnchor constraintEqualToAnchor:_scroll_view.contentLayoutGuide.topAnchor],
+        [_atmosphere.leadingAnchor constraintEqualToAnchor:_scroll_view.frameLayoutGuide.leadingAnchor],
+        [_atmosphere.trailingAnchor constraintEqualToAnchor:_scroll_view.frameLayoutGuide.trailingAnchor],
+        [_atmosphere.heightAnchor constraintEqualToConstant:560]
+    ]];
+    [self updateAtmosphere];
+
+    _release_image_view = [AniReleasePosterView new];
+    _release_image_view.posterChanged=^(UIImage* poster){
+        ReleaseViewController* owner=weak_self;if(!owner||!poster)return;
+        owner.posterAccent=AniPosterAverage(poster);[owner updateAtmosphere];
+    };
+    _release_image_view.layer.cornerRadius = 28.0;
+    _release_image_view.layer.cornerCurve=kCACornerCurveContinuous;
     _release_image_view.layer.masksToBounds = YES;
     _release_image_view.contentMode = UIViewContentModeScaleAspectFill;
     AniSnowView* snow=[[AniSnowView alloc] initWithFrame:_release_image_view.bounds];snow.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[_release_image_view addSubview:snow];
@@ -848,44 +909,68 @@
     _title_label = [UILabel new];
     _title_label.numberOfLines = 0;
 
-    [_title_label setFont:[UIFont boldSystemFontOfSize:22]];
-    
+    _title_label.font=[[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle1] scaledFontForFont:[UIFont systemFontOfSize:26 weight:UIFontWeightBold]];
+    _title_label.adjustsFontForContentSizeCategory=YES;_title_label.textAlignment=NSTextAlignmentCenter;
     _orig_title_label = [UILabel new];
+    _orig_title_label.textAlignment=NSTextAlignmentCenter;
+    _orig_title_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    _orig_title_label.adjustsFontForContentSizeCategory=YES;
     _orig_title_label.numberOfLines = 0;
     
     _actions_stack_view = [UIStackView new];
     _actions_stack_view.axis = UILayoutConstraintAxisHorizontal;
-    _actions_stack_view.distribution = UIStackViewDistributionEqualCentering;
+    _actions_stack_view.distribution = UIStackViewDistributionFillEqually;
     _actions_stack_view.alignment = UIStackViewAlignmentFill;
-    _actions_stack_view.layoutMargins = UIEdgeInsetsMake(8, 0, 8, 0);
+    _actions_stack_view.spacing=9;
     
     _add_list_button = [UIButton new];
     [_add_list_button setImage:[UIImage systemImageNamed:@"chevron.down"] forState:UIControlStateNormal];
     [_add_list_button setMenu:[self makeAddListButtonMenu]];
     _add_list_button.showsMenuAsPrimaryAction = YES;
-    _add_list_button.layer.cornerRadius = 8.0;
-    _add_list_button.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 6);
+    _add_list_button.layer.cornerRadius = 19.0;_add_list_button.layer.cornerCurve=kCACornerCurveContinuous;
+    _add_list_button.contentEdgeInsets=UIEdgeInsetsMake(0,12,0,12);
+    _add_list_button.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _add_list_button.titleLabel.adjustsFontSizeToFitWidth=YES;_add_list_button.titleLabel.minimumScaleFactor=.75;
+    _add_list_button.accessibilityLabel=@"Добавить в список";
     
     _bookmark_button = [UIButton new];
     [_bookmark_button addTarget:self action:@selector(onBookmarkButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
-    _bookmark_button.layer.cornerRadius = 8.0;
-    _bookmark_button.contentEdgeInsets = UIEdgeInsetsMake(0, 6, 0, 6);
+    _bookmark_button.layer.cornerRadius = 19.0;_bookmark_button.layer.cornerCurve=kCACornerCurveContinuous;
+    _bookmark_button.contentEdgeInsets=UIEdgeInsetsMake(0,12,0,12);
+    _bookmark_button.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _bookmark_button.accessibilityLabel=@"Избранное";
     
     _play_button = [UIButton new];
     [_play_button setTitle:NSLocalizedString(@"app.release.play_button.title", "") forState:UIControlStateNormal];
-    _play_button.layer.cornerRadius = 16.0;_play_button.titleLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    _play_button.layer.cornerRadius = 25.0;_play_button.layer.cornerCurve=kCACornerCurveContinuous;
+    _play_button.titleLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    _play_button.titleLabel.adjustsFontSizeToFitWidth=YES;_play_button.titleLabel.minimumScaleFactor=.8;
+    _play_button.contentEdgeInsets=UIEdgeInsetsMake(0,12,0,12);
     [_play_button addTarget:self action:@selector(onPlayButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
 
     _note_label = [UILabel new];
     _note_label.numberOfLines = 0;
-    _note_label.textAlignment = NSTextAlignmentJustified;
-    
+    _note_label.textAlignment = NSTextAlignmentNatural;
+    _note_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _note_label.adjustsFontForContentSizeCategory=YES;
+    _noteCard=[UIView new];_noteCard.layer.cornerRadius=22;_noteCard.layer.cornerCurve=kCACornerCurveContinuous;
+    _noteCard.backgroundColor=[AppColorProvider foregroundColor1];_noteCard.layoutMargins=UIEdgeInsetsMake(15,16,15,16);
+    [_noteCard addSubview:_note_label];_note_label.translatesAutoresizingMaskIntoConstraints=NO;
+    NSLayoutConstraint* noteBottom=[_note_label.bottomAnchor constraintEqualToAnchor:_noteCard.layoutMarginsGuide.bottomAnchor];noteBottom.priority=UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [_note_label.topAnchor constraintEqualToAnchor:_noteCard.layoutMarginsGuide.topAnchor],
+        noteBottom,
+        [_note_label.leadingAnchor constraintEqualToAnchor:_noteCard.layoutMarginsGuide.leadingAnchor],
+        [_note_label.trailingAnchor constraintEqualToAnchor:_noteCard.layoutMarginsGuide.trailingAnchor]
+    ]];
     _info_stack_view = [UIStackView new];
     _info_stack_view.axis = UILayoutConstraintAxisVertical;
-    _info_stack_view.distribution = UIStackViewDistributionEqualSpacing;
+    _info_stack_view.distribution = UIStackViewDistributionFill;
     _info_stack_view.alignment = UIStackViewAlignmentFill;
+    _info_stack_view.spacing=3;_info_stack_view.layer.cornerRadius=23;
+    _info_stack_view.layer.cornerCurve=kCACornerCurveContinuous;_info_stack_view.clipsToBounds=YES;
     
-    _tags_label = [UILabel new];
+    _tags_label = [UILabel new];_tags_label.hidden=YES;
     
     _prod_info_view = [[ReleaseNamedImageView alloc] initWithImage:[UIImage systemImageNamed:@"a.circle"]];
     _ep_info_view = [[ReleaseNamedImageView alloc] initWithImage:[UIImage systemImageNamed:@"rectangle.stack"]];
@@ -893,6 +978,9 @@
     _author_info_view = [[ReleaseNamedImageView alloc] initWithImage:[UIImage systemImageNamed:@"person.3"]];
     
     _description_label = [ExpandableLabel new];
+    _description_label.backgroundColor=[AppColorProvider foregroundColor1];
+    _description_label.layoutMargins=UIEdgeInsetsMake(16,16,16,16);
+    _description_label.layer.cornerRadius=22;_description_label.layer.cornerCurve=kCACornerCurveContinuous;
     
     _rating_view = [ReleaseRatingView new];
     _rating_view.delegate = self;
@@ -958,28 +1046,29 @@
     [_content_stack_view addArrangedSubview:_release_image_view];
     [_content_stack_view addArrangedSubview:_title_label];
     [_content_stack_view addArrangedSubview:_orig_title_label];
-    [_content_stack_view addArrangedSubview:_actions_stack_view];
     [_content_stack_view addArrangedSubview:_play_button];
-    [_content_stack_view addArrangedSubview:_note_label];
-    [_content_stack_view addArrangedSubview:_prod_info_view];
-    [_content_stack_view addArrangedSubview:_ep_info_view];
-    [_content_stack_view addArrangedSubview:_status_info_view];
-    [_content_stack_view addArrangedSubview:_author_info_view];
+    [_content_stack_view addArrangedSubview:_actions_stack_view];
+    [_content_stack_view addArrangedSubview:_noteCard];
+    [_content_stack_view addArrangedSubview:_info_stack_view];
+    [_info_stack_view addArrangedSubview:_prod_info_view];
+    [_info_stack_view addArrangedSubview:_ep_info_view];
+    [_info_stack_view addArrangedSubview:_status_info_view];
+    [_info_stack_view addArrangedSubview:_author_info_view];
     [_content_stack_view addArrangedSubview:_tags_label];
     [_content_stack_view addArrangedSubview:_description_label];
     
-    [_actions_stack_view addArrangedSubview:[UIView new]];
     [_actions_stack_view addArrangedSubview:_add_list_button];
-    [_actions_stack_view addArrangedSubview:[UIView new]];
     [_actions_stack_view addArrangedSubview:_bookmark_button];
-    [_actions_stack_view addArrangedSubview:[UIView new]];
+    [_content_stack_view setCustomSpacing:19 afterView:_release_image_view];
+    [_content_stack_view setCustomSpacing:20 afterView:_orig_title_label];
     
     for (NamedSectionView* named_section : _named_sections) {
         [_content_stack_view addArrangedSubview:named_section];
-        named_section.layoutMargins = UIEdgeInsetsMake(10, 0, 0, 0);
-        
+        named_section.layoutMargins = UIEdgeInsetsMake(13, 0, 13, 0);
+        named_section.backgroundColor=[AppColorProvider foregroundColor1];
+        named_section.layer.cornerRadius=24;named_section.layer.cornerCurve=kCACornerCurveContinuous;named_section.clipsToBounds=YES;
         named_section.translatesAutoresizingMaskIntoConstraints = NO;
-        [named_section.widthAnchor constraintEqualToAnchor:_content_stack_view.widthAnchor].active = YES;
+        [named_section.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active = YES;
     }
     
     [self refresh];
@@ -989,6 +1078,8 @@
     _title_label.translatesAutoresizingMaskIntoConstraints = NO;
     _orig_title_label.translatesAutoresizingMaskIntoConstraints = NO;
     _play_button.translatesAutoresizingMaskIntoConstraints = NO;
+    _noteCard.translatesAutoresizingMaskIntoConstraints=NO;
+    _info_stack_view.translatesAutoresizingMaskIntoConstraints=NO;
     _note_label.translatesAutoresizingMaskIntoConstraints = NO;
     _add_list_button.translatesAutoresizingMaskIntoConstraints = NO;
     _bookmark_button.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1000,46 +1091,54 @@
     _tags_label.translatesAutoresizingMaskIntoConstraints = NO;
     _description_label.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
-        [_content_stack_view.topAnchor constraintEqualToAnchor:_scroll_view.topAnchor],
-        [_content_stack_view.leadingAnchor constraintEqualToAnchor:_scroll_view.leadingAnchor],
-        [_content_stack_view.trailingAnchor constraintEqualToAnchor:_scroll_view.trailingAnchor],
-        [_content_stack_view.widthAnchor constraintEqualToAnchor:_scroll_view.widthAnchor],
-        [_content_stack_view.bottomAnchor constraintEqualToAnchor:_scroll_view.bottomAnchor],
+        [_content_stack_view.topAnchor constraintEqualToAnchor:_scroll_view.contentLayoutGuide.topAnchor],
+        [_content_stack_view.leadingAnchor constraintEqualToAnchor:_scroll_view.contentLayoutGuide.leadingAnchor],
+        [_content_stack_view.trailingAnchor constraintEqualToAnchor:_scroll_view.contentLayoutGuide.trailingAnchor],
+        [_content_stack_view.widthAnchor constraintEqualToAnchor:_scroll_view.frameLayoutGuide.widthAnchor],
+        [_content_stack_view.bottomAnchor constraintEqualToAnchor:_scroll_view.contentLayoutGuide.bottomAnchor],
 //        [_content_stack_view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor], // wow, how this expand/collapse effect works??
         
         [_release_image_view.heightAnchor constraintEqualToConstant:340],
-        [_release_image_view.widthAnchor constraintEqualToAnchor:_release_image_view.heightAnchor multiplier:(10. / 16)],
+        [_release_image_view.widthAnchor constraintEqualToAnchor:_release_image_view.heightAnchor multiplier:(2. / 3)],
         
-        [_title_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor constant:-50],
-
-        [_orig_title_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor constant:-50],
+        [_title_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_orig_title_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         
         [_actions_stack_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_actions_stack_view.heightAnchor constraintEqualToConstant:30],
-        
-        [_prod_info_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_ep_info_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_status_info_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_author_info_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_actions_stack_view.heightAnchor constraintEqualToConstant:53],
+        [_info_stack_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_description_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
 
         [_play_button.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_play_button.heightAnchor constraintEqualToConstant:50],
-        
-        [_note_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_play_button.heightAnchor constraintEqualToConstant:56],
+        [_noteCard.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
     ]];
     
     _is_ui_inited = YES;
 }
 
+-(void)updateAtmosphere {
+    if(!_atmosphere)return;
+    UIColor* base=[[AppColorProvider backgroundColor] resolvedColorWithTraitCollection:self.traitCollection];
+    UIColor* sampled=_posterAccent?:[[AppColorProvider foregroundColor2] resolvedColorWithTraitCollection:self.traitCollection];
+    CGFloat mix=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight?.23:.48;
+    UIColor* colored=AniBlendColor(base,sampled,mix);
+    CAGradientLayer* gradient=(CAGradientLayer*)_atmosphere.layer;
+    gradient.colors=@[(id)colored.CGColor,(id)AniBlendColor(base,sampled,mix*.66).CGColor,(id)base.CGColor];
+    gradient.locations=@[@0,@.42,@1];gradient.startPoint=CGPointMake(.5,0);gradient.endPoint=CGPointMake(.5,1);
+}
+-(void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection{
+    [super traitCollectionDidChange:previousTraitCollection];[self updateAtmosphere];
+}
 -(void)preSetupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
+    _scroll_view.backgroundColor=UIColor.clearColor;
 }
 
 -(void)setupLayout {
     _release_image_view.backgroundColor = [AppColorProvider foregroundColor1];
     _title_label.textColor = [AppColorProvider textColor];
-    _orig_title_label.textColor = [AppColorProvider textSecondaryColor];
+    _orig_title_label.textColor = [AppColorProvider primaryColor];
     _add_list_button.backgroundColor = [AppColorProvider foregroundColor1];
     _add_list_button.tintColor = [AppColorProvider primaryColor];
     [_add_list_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
@@ -1048,7 +1147,7 @@
     [_bookmark_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
     _play_button.backgroundColor = [AppColorProvider primaryColor];
     [_play_button setTitleColor:[UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){return t.userInterfaceStyle==UIUserInterfaceStyleDark?UIColor.blackColor:UIColor.whiteColor;}] forState:UIControlStateNormal];
-    _note_label.textColor = [AppColorProvider textSecondaryColor];
+    _note_label.textColor = [AppColorProvider textColor];
 }
 
 -(void)loadRelease {
@@ -1086,7 +1185,7 @@
     NSString* ep=recent[@"episode"]?:@"серию";[_play_button setTitle:[NSString stringWithFormat:@"Продолжить · %@",ep] forState:UIControlStateNormal];
  }else [_play_button setTitle:NSLocalizedString(@"app.release.play_button.title", "") forState:UIControlStateNormal];
 }
--(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self updateContinueButton];}
+-(void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self updateContinueButton];[self updateAtmosphere];}
 -(void)refresh {
     [self updateContinueButton];
     self.navigationItem.title = TO_NSSTRING(_release->title_ru);
@@ -1107,6 +1206,7 @@
 //    } documentAttributes:nil error:nil];
     
     _note_label.text = [HTMLStyleFormatter stringFromString:note];
+    _noteCard.hidden=[_note_label.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length==0;
     
     NSString* ep_count = _release->episodes_total != 0 ? [@(_release->episodes_total) stringValue] : @"?";
     

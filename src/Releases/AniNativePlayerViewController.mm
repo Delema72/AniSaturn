@@ -1,6 +1,7 @@
 #import "AniNativePlayerViewController.h"
 #import <AVKit/AVKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import "AniCinemaProcessing.h"
 #include <cmath>
 
 @interface AniVideoSurface : UIView
@@ -9,8 +10,8 @@
 +(Class)layerClass { return AVPlayerLayer.class; }
 @end
 
-static UIColor* tintViolet(void) { return [UIColor colorWithRed:0.80 green:0.65 blue:1.0 alpha:1.0]; }
-static UIColor* panelColor(void) { return [UIColor colorWithRed:0.10 green:0.10 blue:0.19 alpha:0.83]; }
+static UIColor* tintViolet(void) { return [UIColor colorWithRed:0.85 green:0.78 blue:0.98 alpha:1.0]; }
+static UIColor* panelColor(void) { return [UIColor colorWithRed:0.15 green:0.14 blue:0.18 alpha:0.82]; }
 static NSString* formatTime(double seconds) {
     if (!std::isfinite(seconds) || seconds<0) return @"--:--";
     long t=(long)seconds;
@@ -52,6 +53,41 @@ static NSString* formatTime(double seconds) {
 @property(nonatomic) double totalTime;
 @property(nonatomic) NSUInteger hideGeneration;
 @property(nonatomic) NSUInteger flashGeneration;
+@property(nonatomic,strong) AniCinemaProcessing* processing;
+@property(nonatomic,strong) UIVisualEffectView* dock;
+@property(nonatomic,strong) UIView* warmth;
+@property(nonatomic,strong) UIView* overlay;
+@property(nonatomic,strong) UIVisualEffectView* optionsPanel;
+@property(nonatomic,strong) UIStackView* panelRows;
+@property(nonatomic,strong) UIVisualEffectView* gauge;
+@property(nonatomic,strong) UILabel* gaugeIcon;
+@property(nonatomic,strong) UILabel* gaugeText;
+@property(nonatomic,strong) UIView* gaugeTrack;
+@property(nonatomic,strong) CALayer* gaugeFill;
+@property(nonatomic,strong) NSLayoutConstraint* gaugeLeft;
+@property(nonatomic,strong) NSLayoutConstraint* gaugeRight;
+@property(nonatomic,strong) CALayer* introMark;
+@property(nonatomic,strong) CADisplayLink* displayLink;
+@property(nonatomic,strong) UIButton* fxButton;
+@property(nonatomic,strong) UIButton* comfortButton;
+@property(nonatomic) CGFloat originalBrightness;
+@property(nonatomic) CGFloat panBrightness;
+@property(nonatomic) float panGain;
+@property(nonatomic) CGFloat panX;
+@property(nonatomic) NSInteger panAxis;
+@property(nonatomic) double panTime;
+@property(nonatomic) double openingStart;
+@property(nonatomic) double openingEnd;
+@property(nonatomic) double lastDisplaySecond;
+@property(nonatomic) BOOL temporaryFast;
+@property(nonatomic) float priorRate;
+@property(nonatomic,weak) AVPlayerItem* fastItem;
+@property(nonatomic) NSUInteger gaugeGeneration;
+@property(nonatomic) BOOL nightMode;
+-(void)openPanel:(NSString*)kind;
+-(void)closePanel;
+-(void)updateIntroTrack;
+
 @end
 
 @implementation AniNativePlayerViewController
@@ -92,6 +128,9 @@ static NSString* formatTime(double seconds) {
 }
 -(void)viewDidLoad {
     [super viewDidLoad]; self.view.backgroundColor=UIColor.blackColor;
+    _processing=[AniCinemaProcessing new];_openingStart=-1;_openingEnd=-1;_lastDisplaySecond=-1;
+    _originalBrightness=UIScreen.mainScreen.brightness;_nightMode=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.cinema.night"];
+
     _surface=[AniVideoSurface new]; _surface.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:_surface];
     [NSLayoutConstraint activateConstraints:@[
         [_surface.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_surface.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -99,15 +138,22 @@ static NSString* formatTime(double seconds) {
     ]];
     self.playerLayer.videoGravity=AVLayerVideoGravityResizeAspect;
     self.playerLayer.player=_player;
+    _warmth=[UIView new];_warmth.translatesAutoresizingMaskIntoConstraints=NO;_warmth.userInteractionEnabled=NO;
+    _warmth.backgroundColor=[UIColor colorWithRed:.31 green:.13 blue:0 alpha:(_nightMode?.10:0)];
+    [self.view addSubview:_warmth];[NSLayoutConstraint activateConstraints:@[
+        [_warmth.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_warmth.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_warmth.topAnchor constraintEqualToAnchor:self.view.topAnchor],[_warmth.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+    ]];
     _chrome=[UIView new]; _chrome.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:_chrome];
     [NSLayoutConstraint activateConstraints:@[
         [_chrome.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_chrome.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [_chrome.topAnchor constraintEqualToAnchor:self.view.topAnchor],[_chrome.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
     ]];
-    _shade=[CAGradientLayer layer];_shade.colors=@[(id)[UIColor colorWithWhite:0 alpha:.83].CGColor,(id)[UIColor colorWithWhite:0 alpha:.10].CGColor,(id)[UIColor colorWithWhite:0 alpha:.08].CGColor,(id)[UIColor colorWithWhite:0 alpha:.94].CGColor];
+    _shade=[CAGradientLayer layer];_shade.colors=@[(id)[UIColor colorWithWhite:0 alpha:.73].CGColor,(id)[UIColor colorWithWhite:0 alpha:.02].CGColor,(id)[UIColor colorWithWhite:0 alpha:.02].CGColor,(id)[UIColor colorWithWhite:0 alpha:.82].CGColor];
     _shade.locations=@[@0,@0.28,@0.57,@1]; [_chrome.layer insertSublayer:_shade atIndex:0];
 
-    UIButton* back=[self control:@"close" symbol:@"chevron.left" title:nil label:@"Закрыть плеер" size:24 pill:NO];
+    UIButton* back=[self control:@"close" symbol:@"chevron.left" title:nil label:@"Закрыть плеер" size:23 pill:YES];
+    back.layer.cornerRadius=17;
     _titleLabel=[self label:19 weight:UIFontWeightBold color:UIColor.whiteColor]; _titleLabel.text=@"Anidelux";
     _episodeLabel=[self label:13 weight:UIFontWeightMedium color:[UIColor colorWithWhite:1 alpha:.72]];
     UIStackView* titles=[self stack:@[_titleLabel,_episodeLabel] axis:UILayoutConstraintAxisVertical spacing:3]; titles.alignment=UIStackViewAlignmentLeading;
@@ -117,20 +163,20 @@ static NSString* formatTime(double seconds) {
     [_episodeLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UIView* flexible=[UIView new]; [flexible setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     _quality=[self control:@"quality" symbol:nil title:@"720p" label:@"Качество" size:13 pill:YES];
-    UIButton* gear=[self control:@"settings" symbol:@"gearshape" title:nil label:@"Настройки" size:23 pill:NO];
     _pipButton=[self control:@"pip" symbol:@"pip.enter" title:nil label:@"Картинка в картинке" size:20 pill:NO];
     _routePicker=[AVRoutePickerView new]; _routePicker.tintColor=UIColor.whiteColor; _routePicker.activeTintColor=tintViolet(); _routePicker.prioritizesVideoDevices=YES;
     _routePicker.translatesAutoresizingMaskIntoConstraints=NO; NSLayoutConstraint* routeWidth=[_routePicker.widthAnchor constraintEqualToConstant:44];routeWidth.priority=999;routeWidth.active=YES;[_routePicker.heightAnchor constraintEqualToConstant:44].active=YES;
     _lockButton=[self control:@"lock" symbol:@"lock" title:nil label:@"Заблокировать управление" size:20 pill:NO];
-    _topStack=[self stack:@[back,titles,flexible,_quality,gear,_pipButton,_routePicker,_lockButton] axis:UILayoutConstraintAxisHorizontal spacing:9]; [_chrome addSubview:_topStack];
+    _quality.layer.cornerRadius=22;_lockButton.backgroundColor=panelColor();_lockButton.layer.cornerRadius=17;
+    _topStack=[self stack:@[back,titles,flexible,_quality,_pipButton,_routePicker,_lockButton] axis:UILayoutConstraintAxisHorizontal spacing:9]; [_chrome addSubview:_topStack];
 
     _previous=[self control:@"previous" symbol:@"chevron.left" title:nil label:@"Предыдущая серия" size:21 pill:NO];
-    _pauseButton=[self control:@"play" symbol:@"pause.fill" title:nil label:@"Пауза" size:36 pill:NO];
-    _pauseButton.backgroundColor=[UIColor colorWithRed:.17 green:.14 blue:.30 alpha:.83];
-    _pauseButton.layer.cornerRadius=37; _pauseButton.layer.borderWidth=1.5;_pauseButton.layer.borderColor=[tintViolet() colorWithAlphaComponent:.62].CGColor;
+    _pauseButton=[self control:@"play" symbol:@"play.fill" title:nil label:@"Воспроизвести" size:36 pill:NO];
+    _pauseButton.backgroundColor=[UIColor colorWithRed:.12 green:.10 blue:.16 alpha:.88];
+    _pauseButton.layer.cornerRadius=37; _pauseButton.layer.borderWidth=1.5;_pauseButton.layer.borderColor=[tintViolet() colorWithAlphaComponent:.40].CGColor;
     [_pauseButton.widthAnchor constraintEqualToConstant:74].active=YES;[_pauseButton.heightAnchor constraintEqualToConstant:74].active=YES;
     _next=[self control:@"next" symbol:@"chevron.right" title:nil label:@"Следующая серия" size:21 pill:NO];
-    UIStackView* middle=[self stack:@[_previous,_pauseButton,_next] axis:UILayoutConstraintAxisHorizontal spacing:45];[_chrome addSubview:middle];
+    UIStackView* middle=[self stack:@[_previous,_pauseButton,_next] axis:UILayoutConstraintAxisHorizontal spacing:32];[_chrome addSubview:middle];
 
     _elapsed=[self label:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];_elapsed.text=@"00:00";_elapsed.font=[UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightSemibold];
     _durationLabel=[self label:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];_durationLabel.text=@"--:--";_durationLabel.font=_elapsed.font;
@@ -141,18 +187,29 @@ static NSString* formatTime(double seconds) {
     [_slider addTarget:self action:@selector(sliderReleased:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel];
     UIStackView* timeline=[self stack:@[_elapsed,_slider,_durationLabel] axis:UILayoutConstraintAxisHorizontal spacing:11];[_chrome addSubview:timeline];
 
-    UIButton* episodeBtn=[self control:@"episodes" symbol:nil title:@"☰  Серии" label:@"Список серий" size:14 pill:YES];
-    _speedButton=[self control:@"speed" symbol:nil title:@"1×" label:@"Скорость" size:14 pill:YES];
-    UIButton* cc=[self control:@"subtitles" symbol:nil title:@"CC" label:@"Субтитры" size:14 pill:YES];
+    UIButton* episodeBtn=[self control:@"episodes" symbol:@"rectangle.stack" title:nil label:@"Список серий" size:19 pill:NO];
+    _speedButton=[self control:@"speed" symbol:nil title:@"1×" label:@"Скорость" size:14 pill:NO];
+    UIButton* cc=[self control:@"subtitles" symbol:nil title:@"CC" label:@"Субтитры" size:14 pill:NO];
     _autoButton=[self control:@"auto" symbol:nil title:@"Автопереход" label:@"Автоматическая следующая серия" size:13 pill:YES];
     _fitButton=[self control:@"fit" symbol:@"arrow.up.left.and.arrow.down.right" title:nil label:@"Заполнить экран" size:19 pill:NO];
-    UIView* spacing=[UIView new]; [spacing setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
-    _bottomStack=[self stack:@[episodeBtn,_speedButton,cc,_autoButton,spacing,_fitButton] axis:UILayoutConstraintAxisHorizontal spacing:9]; [_chrome addSubview:_bottomStack];
+    _fxButton=[self control:@"fx" symbol:@"sparkles.rectangle.stack" title:nil label:@"Апскейл" size:18 pill:NO];
+    [_fxButton setImage:[UIImage systemImageNamed:@"square.on.square" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]] forState:UIControlStateNormal];
+    _comfortButton=[self control:@"comfort" symbol:@"moon" title:nil label:@"Комфорт" size:19 pill:NO];
+    UIButton* settings=[self control:@"settings" symbol:@"slider.horizontal.3" title:nil label:@"Настройки" size:20 pill:NO];settings.backgroundColor=[UIColor colorWithRed:.34 green:.29 blue:.44 alpha:.9];settings.layer.cornerRadius=22;
+    _dock=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    _dock.translatesAutoresizingMaskIntoConstraints=NO;_dock.layer.cornerRadius=29;_dock.clipsToBounds=YES;_dock.layer.borderWidth=.6;_dock.layer.borderColor=[UIColor colorWithWhite:1 alpha:.16].CGColor;
+    [_chrome addSubview:_dock];_bottomStack=[self stack:@[episodeBtn,_speedButton,cc,_fxButton,_comfortButton,settings,_fitButton] axis:UILayoutConstraintAxisHorizontal spacing:5];[_dock.contentView addSubview:_bottomStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [_bottomStack.leadingAnchor constraintEqualToAnchor:_dock.contentView.leadingAnchor constant:8],[_bottomStack.trailingAnchor constraintEqualToAnchor:_dock.contentView.trailingAnchor constant:-8],
+        [_bottomStack.topAnchor constraintEqualToAnchor:_dock.contentView.topAnchor constant:5],[_bottomStack.bottomAnchor constraintEqualToAnchor:_dock.contentView.bottomAnchor constant:-5]
+    ]];
+    _introMark=[CALayer layer];_introMark.backgroundColor=[UIColor colorWithRed:.94 green:.75 blue:.45 alpha:.95].CGColor;_introMark.cornerRadius=2;_introMark.hidden=YES;[_slider.layer addSublayer:_introMark];
+
 
     _skipOpening=[self control:@"opening" symbol:nil title:@"Пропустить опенинг ›" label:@"Пропустить опенинг" size:13 pill:YES];
-    [_skipOpening setTitleColor:tintViolet() forState:UIControlStateNormal]; [self.view addSubview:_skipOpening]; _skipOpening.hidden=YES;
-    _feedback=[self label:22 weight:UIFontWeightBold color:UIColor.whiteColor];_feedback.textAlignment=NSTextAlignmentCenter;_feedback.translatesAutoresizingMaskIntoConstraints=NO;_feedback.alpha=0; [self.view addSubview:_feedback];
-    _feedback.backgroundColor=[UIColor colorWithWhite:0 alpha:.62];_feedback.layer.cornerRadius=12;_feedback.clipsToBounds=YES;[_feedback.heightAnchor constraintEqualToConstant:52].active=YES;[_feedback.widthAnchor constraintEqualToConstant:128].active=YES;
+    [_skipOpening setTitleColor:tintViolet() forState:UIControlStateNormal]; [self.view addSubview:_skipOpening]; _skipOpening.layer.cornerRadius=20;_skipOpening.hidden=YES;
+    _feedback=[self label:22 weight:UIFontWeightBold color:UIColor.whiteColor];_feedback.textAlignment=NSTextAlignmentCenter;_feedback.adjustsFontSizeToFitWidth=YES;_feedback.minimumScaleFactor=.6;_feedback.translatesAutoresizingMaskIntoConstraints=NO;_feedback.alpha=0; [self.view addSubview:_feedback];
+    _feedback.backgroundColor=[UIColor colorWithWhite:0 alpha:.62];_feedback.layer.cornerRadius=12;_feedback.clipsToBounds=YES;[_feedback.heightAnchor constraintEqualToConstant:52].active=YES;[_feedback.widthAnchor constraintGreaterThanOrEqualToConstant:128].active=YES;_feedback.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
 
     _spinner=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge]; _spinner.color=tintViolet();_spinner.translatesAutoresizingMaskIntoConstraints=NO;_spinner.hidesWhenStopped=YES;[self.view addSubview:_spinner];
     _unlockButton=[self control:@"lock" symbol:@"lock.fill" title:nil label:@"Разблокировать управление" size:23 pill:YES];_unlockButton.hidden=YES;[self.view addSubview:_unlockButton];
@@ -160,27 +217,31 @@ static NSString* formatTime(double seconds) {
     [NSLayoutConstraint activateConstraints:@[
         [_topStack.topAnchor constraintEqualToAnchor:g.topAnchor constant:5],[_topStack.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:10],[_topStack.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-10],
         [middle.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],[middle.centerYAnchor constraintEqualToAnchor:g.centerYAnchor],
-        [_bottomStack.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-6],[_bottomStack.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:14],[_bottomStack.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-14],
-        [timeline.bottomAnchor constraintEqualToAnchor:_bottomStack.topAnchor constant:-5],[timeline.leadingAnchor constraintEqualToAnchor:_bottomStack.leadingAnchor],[timeline.trailingAnchor constraintEqualToAnchor:_bottomStack.trailingAnchor],
+        [_dock.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],[_dock.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],
+        [_dock.leadingAnchor constraintGreaterThanOrEqualToAnchor:g.leadingAnchor constant:6],[_dock.trailingAnchor constraintLessThanOrEqualToAnchor:g.trailingAnchor constant:-6],
+        [timeline.bottomAnchor constraintEqualToAnchor:_dock.topAnchor constant:-6],[timeline.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],[timeline.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
         [_skipOpening.trailingAnchor constraintEqualToAnchor:timeline.trailingAnchor],[_skipOpening.bottomAnchor constraintEqualToAnchor:timeline.topAnchor constant:-9],
-        [_feedback.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],[_feedback.centerYAnchor constraintEqualToAnchor:g.centerYAnchor constant:65],
+        [_feedback.widthAnchor constraintLessThanOrEqualToAnchor:g.widthAnchor multiplier:.88],[_feedback.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],[_feedback.centerYAnchor constraintEqualToAnchor:g.centerYAnchor constant:65],
         [_spinner.centerXAnchor constraintEqualToAnchor:g.centerXAnchor],[_spinner.centerYAnchor constraintEqualToAnchor:g.centerYAnchor],
         [_unlockButton.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-14],[_unlockButton.topAnchor constraintEqualToAnchor:g.topAnchor constant:10]
     ]];
     UITapGestureRecognizer* one=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(singleTap:)];
     UITapGestureRecognizer* two=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTap:)];two.numberOfTapsRequired=2;
     one.delegate=self;two.delegate=self;[one requireGestureRecognizerToFail:two];
-    [self.view addGestureRecognizer:one];[self.view addGestureRecognizer:two];
-    [self showControls];
+    UIPanGestureRecognizer* pan=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panCinema:)];pan.maximumNumberOfTouches=1;pan.delegate=self;
+    UILongPressGestureRecognizer* hold=[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(holdCinema:)];hold.minimumPressDuration=.5;hold.allowableMovement=12;hold.delegate=self;
+    [one requireGestureRecognizerToFail:pan];[two requireGestureRecognizerToFail:pan];
+    [self.view addGestureRecognizer:one];[self.view addGestureRecognizer:two];[self.view addGestureRecognizer:pan];[self.view addGestureRecognizer:hold];
+    [self buildGauge];[self showControls];
 }
 -(void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];_shade.frame=_chrome.bounds;
     BOOL compact=self.view.bounds.size.width<600;
     _routePicker.hidden=compact;_pipButton.hidden=compact;
-    _topStack.spacing=compact?4:9;_bottomStack.spacing=compact?4:9;
+    _topStack.spacing=compact?4:9;_bottomStack.spacing=compact?0:6;[self updateIntroTrack];
 }
 -(AVPlayerLayer*)playerLayer { [self loadViewIfNeeded]; return (AVPlayerLayer*)_surface.layer; }
--(void)setPlayer:(AVPlayer*)player { _player=player; if(self.isViewLoaded) ((AVPlayerLayer*)_surface.layer).player=player; }
+-(void)setPlayer:(AVPlayer*)player { BOOL closing=_player!=nil&&player==nil;_player=player; if(self.isViewLoaded) {if(closing)UIScreen.mainScreen.brightness=_originalBrightness;((AVPlayerLayer*)_surface.layer).player=player;[_processing preparePlayer:player];} }
 
 -(void)configureTitle:(NSString*)title episode:(NSString*)episode quality:(NSString*)quality speed:(float)speed previous:(BOOL)previous next:(BOOL)next autoNext:(BOOL)autoNext {
     [self loadViewIfNeeded];
@@ -197,9 +258,14 @@ static NSString* formatTime(double seconds) {
     _elapsed.text=formatTime(_scrubbing?(_slider.value*duration):time);_durationLabel.text=formatTime(duration);
     _slider.enabled=std::isfinite(duration)&&duration>0&&!loading;
     if(!_scrubbing && _slider.enabled && std::isfinite(time)) _slider.value=fmax(0,fmin(1,time/duration));
+    [_processing preparePlayer:_player];
     _openingAvailable=openingAvailable;
-    _skipOpening.hidden=!openingAvailable||_locked;
-    [_pauseButton setImage:[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:36 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    _skipOpening.hidden=!openingAvailable||_locked||_overlay!=nil;
+    if(openingAvailable&&_openingEnd>time)[_skipOpening setTitle:[NSString stringWithFormat:@"Пропустить опенинг · %@",formatTime(_openingEnd-time)] forState:UIControlStateNormal];
+    else [_skipOpening setTitle:@"Пропустить опенинг ›" forState:UIControlStateNormal];
+    _fxButton.tintColor=_processing.enhancementMode?tintViolet():UIColor.whiteColor;
+    [self updateIntroTrack];
+    if(changed||!_pauseButton.currentImage) [_pauseButton setImage:[UIImage systemImageNamed:playing?@"pause.fill":@"play.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:36 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     _pauseButton.accessibilityLabel=playing?@"Пауза":@"Воспроизвести";
     _pauseButton.enabled=!loading;
     if(loading) [_spinner startAnimating]; else [_spinner stopAnimating];
@@ -207,18 +273,21 @@ static NSString* formatTime(double seconds) {
 }
 -(void)controlPressed:(UIButton*)button {
     NSString* action=button.accessibilityIdentifier;
+    if([action isEqualToString:@"panel-close"]){[self closePanel];return;}
     if([action isEqualToString:@"lock"]) { _locked=!_locked; _unlockButton.hidden=!_locked; _skipOpening.hidden=_locked||!_openingAvailable; if(_locked) { _hideGeneration++; _chrome.hidden=YES; } else [self showControls]; return; }
-    [self showControls]; if(_actionHandler) _actionHandler(action);
+    [self showControls];
+    if([action isEqualToString:@"settings"]||[action isEqualToString:@"fx"]||[action isEqualToString:@"comfort"]){[self openPanel:action];return;}
+    if(_actionHandler) _actionHandler(action);
 }
 -(BOOL)gestureRecognizer:(UIGestureRecognizer*)gesture shouldReceiveTouch:(UITouch*)touch {
     UIView* v=touch.view; while(v && v!=self.view){ if([v isKindOfClass:UIControl.class]||[v isKindOfClass:AVRoutePickerView.class]) return NO; v=v.superview;}
-    return !_locked;
+    return !_locked&&!_overlay;
 }
 -(void)singleTap:(UITapGestureRecognizer*)g {
-    if(_locked) return; if(_shown) { _hideGeneration++; _shown=NO;[UIView animateWithDuration:.20 animations:^{self->_chrome.alpha=0;} completion:^(BOOL done){if(!self->_shown)self->_chrome.hidden=YES;}]; [self setNeedsUpdateOfHomeIndicatorAutoHidden]; } else [self showControls];
+    if(_locked||_overlay) return; if(_shown) { _hideGeneration++; _shown=NO;[UIView animateWithDuration:.20 animations:^{self->_chrome.alpha=0;} completion:^(BOOL done){if(!self->_shown)self->_chrome.hidden=YES;}]; [self setNeedsUpdateOfHomeIndicatorAutoHidden]; } else [self showControls];
 }
 -(void)doubleTap:(UITapGestureRecognizer*)g {
-    if(_locked||!_doubleTapHandler) return;
+    if(_locked||_overlay||!_doubleTapHandler) return;
     CGFloat x=[g locationInView:self.view].x; CGFloat w=self.view.bounds.size.width;
     if(x < w*.43) _doubleTapHandler(-1); else if(x>w*.57) _doubleTapHandler(1);
 }
@@ -230,16 +299,159 @@ static NSString* formatTime(double seconds) {
     [self setNeedsUpdateOfHomeIndicatorAutoHidden]; [self armHide];
 }
 -(void)armHide {
-    NSUInteger generation=++_hideGeneration;if(!_playing||_scrubbing||_locked) return;
+    NSUInteger generation=++_hideGeneration;if(!_playing||_scrubbing||_locked||_overlay) return;
     __weak auto weak=self; dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
-        AniNativePlayerViewController* v=weak;if(!v||generation!=v->_hideGeneration||v->_scrubbing||v->_locked||!v->_playing||v.presentedViewController) return;
+        AniNativePlayerViewController* v=weak;if(!v||generation!=v->_hideGeneration||v->_scrubbing||v->_locked||v->_overlay||!v->_playing||v.presentedViewController) return;
         v->_shown=NO;[UIView animateWithDuration:.25 animations:^{v->_chrome.alpha=0;} completion:^(BOOL done){if(!v->_shown)v->_chrome.hidden=YES;}]; [v setNeedsUpdateOfHomeIndicatorAutoHidden];
     });
 }
 -(void)flashSeek:(NSInteger)seconds {
-    _feedback.text=[NSString stringWithFormat:@"%+ld сек.",(long)seconds];_feedback.alpha=1;
+    [self flashMessage:[NSString stringWithFormat:@"%+ld сек.",(long)seconds]];
+}
+-(void)flashMessage:(NSString*)message {
+    _feedback.text=message;_feedback.alpha=1;
     NSUInteger generation=++_flashGeneration;__weak auto weak=self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,700*NSEC_PER_MSEC),dispatch_get_main_queue(),^{AniNativePlayerViewController* v=weak;if(v&&generation==v->_flashGeneration)[UIView animateWithDuration:.25 animations:^{v->_feedback.alpha=0;}];});
+}
+-(void)configureOpeningStart:(double)start end:(double)end { _openingStart=start;_openingEnd=end;[self updateIntroTrack]; }
+-(void)updateIntroTrack {
+    if(!_introMark||!_slider)return;
+    if(!std::isfinite(_totalTime)||_totalTime<=0||!std::isfinite(_openingStart)||!std::isfinite(_openingEnd)||_openingStart<0||_openingEnd<=_openingStart){_introMark.hidden=YES;return;}
+    CGRect r=[_slider trackRectForBounds:_slider.bounds];CGFloat x=r.origin.x+r.size.width*fmax(0,fmin(1,_openingStart/_totalTime));
+    CGFloat width=r.size.width*fmax(0,fmin(1,(_openingEnd-_openingStart)/_totalTime));
+    [CATransaction begin];[CATransaction setDisableActions:YES];_introMark.frame=CGRectMake(x,CGRectGetMidY(r)+4,MAX(1,width),3);_introMark.hidden=NO;[CATransaction commit];
+}
+-(void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if(!_displayLink){_displayLink=[CADisplayLink displayLinkWithTarget:self selector:@selector(displayFrame:)];
+        if(@available(iOS 15.0,*))_displayLink.preferredFrameRateRange=CAFrameRateRangeMake(60,UIScreen.mainScreen.maximumFramesPerSecond,UIScreen.mainScreen.maximumFramesPerSecond);
+        else _displayLink.preferredFramesPerSecond=UIScreen.mainScreen.maximumFramesPerSecond;
+        [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];}
+}
+-(void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];[_displayLink invalidate];_displayLink=nil;
+    if(self.isBeingDismissed||!self.presentingViewController)UIScreen.mainScreen.brightness=_originalBrightness;
+}
+-(void)displayFrame:(CADisplayLink*)link {
+    if(!_playing||_scrubbing||_locked||!_shown||!_player.currentItem||!std::isfinite(_totalTime)||_totalTime<=0)return;
+    double time=CMTimeGetSeconds(_player.currentTime);if(!std::isfinite(time))return;
+    _slider.value=fmax(0,fmin(1,time/_totalTime));
+    if(floor(time)!=_lastDisplaySecond){_lastDisplaySecond=floor(time);_elapsed.text=formatTime(time);}
+}
+-(void)buildGauge {
+    _gauge=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterialDark]];
+    _gauge.translatesAutoresizingMaskIntoConstraints=NO;_gauge.layer.cornerRadius=24;_gauge.clipsToBounds=YES;_gauge.alpha=0;_gauge.userInteractionEnabled=NO;[self.view addSubview:_gauge];
+    _gaugeIcon=[self label:19 weight:UIFontWeightSemibold color:UIColor.whiteColor];_gaugeIcon.textAlignment=NSTextAlignmentCenter;
+    _gaugeText=[self label:12 weight:UIFontWeightSemibold color:UIColor.whiteColor];_gaugeText.textAlignment=NSTextAlignmentCenter;
+    _gaugeTrack=[UIView new];_gaugeTrack.backgroundColor=[UIColor colorWithWhite:1 alpha:.22];_gaugeTrack.layer.cornerRadius=3;_gaugeTrack.clipsToBounds=YES;
+    _gaugeFill=[CALayer layer];_gaugeFill.backgroundColor=tintViolet().CGColor;[_gaugeTrack.layer addSublayer:_gaugeFill];
+    UIStackView* stack=[self stack:@[_gaugeIcon,_gaugeTrack,_gaugeText] axis:UILayoutConstraintAxisVertical spacing:10];
+    [_gauge.contentView addSubview:stack];_gaugeTrack.translatesAutoresizingMaskIntoConstraints=NO;
+    UILayoutGuide* g=self.view.safeAreaLayoutGuide;_gaugeLeft=[_gauge.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:12];_gaugeRight=[_gauge.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-12];_gaugeLeft.active=YES;
+    [NSLayoutConstraint activateConstraints:@[
+        [_gauge.widthAnchor constraintEqualToConstant:53],[_gauge.centerYAnchor constraintEqualToAnchor:g.centerYAnchor],
+        [stack.topAnchor constraintEqualToAnchor:_gauge.contentView.topAnchor constant:13],[stack.bottomAnchor constraintEqualToAnchor:_gauge.contentView.bottomAnchor constant:-13],
+        [stack.centerXAnchor constraintEqualToAnchor:_gauge.contentView.centerXAnchor],[_gaugeTrack.widthAnchor constraintEqualToConstant:6],[_gaugeTrack.heightAnchor constraintEqualToConstant:100]
+    ]];
+}
+-(void)showGauge:(BOOL)left fraction:(CGFloat)fraction text:(NSString*)text boost:(BOOL)boost {
+    _gaugeRight.active=NO;_gaugeLeft.active=NO;if(left)_gaugeLeft.active=YES;else _gaugeRight.active=YES;
+    _gaugeIcon.text=left?@"☀":@"♫";_gaugeText.text=text;_gaugeText.textColor=boost?[UIColor colorWithRed:.98 green:.8 blue:.56 alpha:1]:UIColor.whiteColor;
+    [_gauge layoutIfNeeded];CGFloat h=100*fmax(0,fmin(1,fraction));[CATransaction begin];[CATransaction setDisableActions:YES];_gaugeFill.frame=CGRectMake(0,100-h,6,h);_gaugeFill.backgroundColor=_gaugeText.textColor.CGColor;[CATransaction commit];
+    _gauge.alpha=1;NSUInteger generation=++_gaugeGeneration;__weak auto weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,800*NSEC_PER_MSEC),dispatch_get_main_queue(),^{AniNativePlayerViewController* v=weak;if(v&&generation==v->_gaugeGeneration)[UIView animateWithDuration:.2 animations:^{v->_gauge.alpha=0;}];});
+}
+-(void)panCinema:(UIPanGestureRecognizer*)g {
+    if(_locked||_overlay)return;CGPoint travel=[g translationInView:self.view];
+    if(g.state==UIGestureRecognizerStateBegan){
+        _panAxis=0;_panBrightness=UIScreen.mainScreen.brightness;_panGain=_processing.gain;
+        _panX=[g locationInView:self.view].x;_panTime=CMTimeGetSeconds(_player.currentTime);if(!std::isfinite(_panTime))_panTime=0;
+        _hideGeneration++;
+    }
+    if(g.state==UIGestureRecognizerStateChanged){
+        if(!_panAxis){if(fabs(travel.y)<8&&fabs(travel.x)<8)return;_panAxis=fabs(travel.y)>=fabs(travel.x)?1:2;}
+        if(_panAxis==1){
+            BOOL left=_panX<self.view.bounds.size.width*.5;CGFloat amount=-travel.y/MAX(200,self.view.bounds.size.height*.65);
+            if(left){CGFloat val=fmax(0,fmin(1,_panBrightness+amount));UIScreen.mainScreen.brightness=val;[self showGauge:YES fraction:val text:[NSString stringWithFormat:@"%.0f%%",val*100] boost:NO];}
+            else {float desired=fmaxf(0,fminf(2,_panGain+amount*1.6));float actual=[_processing setRequestedGain:desired];[self showGauge:NO fraction:actual/(self->_processing.canBoost?2.f:1.f) text:[NSString stringWithFormat:@"%.0f%%",actual*100] boost:actual>1];if(desired>1&&actual<=1)[self flashMessage:@"Усиление недоступно для потока"];}
+        } else if(_panAxis==2&&std::isfinite(_totalTime)&&_totalTime>0){
+            _scrubbing=YES;double t=fmax(0,fmin(_totalTime,_panTime+travel.x*.5));_slider.value=t/_totalTime;_elapsed.text=formatTime(t);[self showControls];
+        }
+    }
+    if(g.state==UIGestureRecognizerStateEnded||g.state==UIGestureRecognizerStateCancelled||g.state==UIGestureRecognizerStateFailed){
+        if(_panAxis==2&&_scrubbing){_scrubbing=NO;if(g.state==UIGestureRecognizerStateEnded&&_seekHandler)_seekHandler(_slider.value);[self showControls];}
+        else [self armHide];_panAxis=0;
+    }
+}
+-(void)holdCinema:(UILongPressGestureRecognizer*)g {
+    if(_locked||_overlay)return;
+    if(g.state==UIGestureRecognizerStateBegan&&_player.rate>0){_priorRate=_player.rate;_fastItem=_player.currentItem;_temporaryFast=YES;_player.rate=2;[self flashMessage:@"2× · Ускорение"];}
+    if(g.state==UIGestureRecognizerStateEnded||g.state==UIGestureRecognizerStateCancelled||g.state==UIGestureRecognizerStateFailed){if(_temporaryFast&&_fastItem==_player.currentItem&&_player.rate>0)_player.rate=_priorRate;_temporaryFast=NO;}
+}
+-(UIButton*)optionRow:(NSString*)key title:(NSString*)title {
+    UIButton* row=[UIButton buttonWithType:UIButtonTypeSystem];row.accessibilityIdentifier=key;row.accessibilityLabel=title;[row setTitle:title forState:UIControlStateNormal];[row setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    row.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeft;row.contentEdgeInsets=UIEdgeInsetsMake(9,14,9,14);row.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];row.titleLabel.numberOfLines=2;row.backgroundColor=[UIColor colorWithWhite:1 alpha:.09];row.layer.cornerRadius=16;row.translatesAutoresizingMaskIntoConstraints=NO;
+    [row.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[row addTarget:self action:@selector(optionPressed:) forControlEvents:UIControlEventTouchUpInside];return row;
+}
+-(void)closePanel {
+    if(!_overlay)return;[_overlay removeFromSuperview];_overlay=nil;_optionsPanel=nil;_panelRows=nil;
+    _skipOpening.hidden=!_openingAvailable||_locked;[self showControls];
+}
+-(void)openPanel:(NSString*)kind {
+    [self closePanel];
+    _overlay=[UIView new];_overlay.translatesAutoresizingMaskIntoConstraints=NO;_overlay.backgroundColor=[UIColor colorWithWhite:0 alpha:.20];[self.view addSubview:_overlay];
+    [NSLayoutConstraint activateConstraints:@[
+        [_overlay.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_overlay.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_overlay.topAnchor constraintEqualToAnchor:self.view.topAnchor],[_overlay.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]]];
+    UIButton* backdrop=[UIButton buttonWithType:UIButtonTypeSystem];backdrop.translatesAutoresizingMaskIntoConstraints=NO;[backdrop addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];backdrop.accessibilityLabel=@"Закрыть панель";[_overlay addSubview:backdrop];
+    [NSLayoutConstraint activateConstraints:@[ [backdrop.leadingAnchor constraintEqualToAnchor:_overlay.leadingAnchor],[backdrop.trailingAnchor constraintEqualToAnchor:_overlay.trailingAnchor],[backdrop.topAnchor constraintEqualToAnchor:_overlay.topAnchor],[backdrop.bottomAnchor constraintEqualToAnchor:_overlay.bottomAnchor] ]];
+    _optionsPanel=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterialDark]];_optionsPanel.translatesAutoresizingMaskIntoConstraints=NO;_optionsPanel.layer.cornerRadius=27;_optionsPanel.clipsToBounds=YES;_optionsPanel.layer.borderWidth=.7;_optionsPanel.layer.borderColor=[UIColor colorWithWhite:1 alpha:.18].CGColor;[_overlay addSubview:_optionsPanel];
+    UIScrollView* scroll=[UIScrollView new];scroll.translatesAutoresizingMaskIntoConstraints=NO;scroll.showsVerticalScrollIndicator=NO;[_optionsPanel.contentView addSubview:scroll];
+    _panelRows=[self stack:@[] axis:UILayoutConstraintAxisVertical spacing:8];_panelRows.alignment=UIStackViewAlignmentFill;[scroll addSubview:_panelRows];
+    UILayoutGuide* safe=self.view.safeAreaLayoutGuide;BOOL compact=self.view.bounds.size.width<600;
+    NSLayoutConstraint* desiredWidth=[_optionsPanel.widthAnchor constraintEqualToConstant:370];desiredWidth.priority=750;
+    NSLayoutConstraint* naturalHeight=[scroll.heightAnchor constraintEqualToAnchor:_panelRows.heightAnchor];naturalHeight.priority=750;
+    [NSLayoutConstraint activateConstraints:@[
+        [_optionsPanel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],[_optionsPanel.leadingAnchor constraintGreaterThanOrEqualToAnchor:safe.leadingAnchor constant:12],desiredWidth,
+        [_optionsPanel.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-10],[_optionsPanel.topAnchor constraintGreaterThanOrEqualToAnchor:safe.topAnchor constant:12],
+        [scroll.leadingAnchor constraintEqualToAnchor:_optionsPanel.contentView.leadingAnchor constant:14],[scroll.trailingAnchor constraintEqualToAnchor:_optionsPanel.contentView.trailingAnchor constant:-14],
+        [scroll.topAnchor constraintEqualToAnchor:_optionsPanel.contentView.topAnchor constant:14],[scroll.bottomAnchor constraintEqualToAnchor:_optionsPanel.contentView.bottomAnchor constant:-14],
+        [_panelRows.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],[_panelRows.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
+        [_panelRows.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor],[_panelRows.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor],
+        [_panelRows.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],naturalHeight
+    ]];
+    UILabel* header=[self label:20 weight:UIFontWeightBold color:UIColor.whiteColor];header.numberOfLines=1;
+    header.text=[kind isEqualToString:@"fx"]?@"Улучшение изображения":[kind isEqualToString:@"comfort"]?@"Комфорт":@"CINEMA CONTROL";
+    UIButton* close=[self control:@"panel-close" symbol:@"xmark" title:nil label:@"Закрыть настройки" size:16 pill:YES];UIStackView* head=[self stack:@[header,close] axis:UILayoutConstraintAxisHorizontal spacing:6];[_panelRows addArrangedSubview:head];
+    if([kind isEqualToString:@"fx"]){
+        UILabel* note=[self label:12 weight:UIFontWeightRegular color:[UIColor colorWithWhite:1 alpha:.65]];note.numberOfLines=0;note.text=_processing.canEnhance?@"Реальное масштабирование Lanczos и усиление чёткости.":@"Этот поток не поддерживает обработку кадров AVPlayer. Воспроизведение останется оригинальным.";[_panelRows addArrangedSubview:note];
+        NSArray* names=@[@"Выключено",@"Мягкий · 1.25×",@"Anime · 1.6×",@"Высокое · до 2×"];
+        for(NSInteger n=0;n<4;n++){UIButton* row=[self optionRow:[NSString stringWithFormat:@"enhance-%ld",(long)n] title:[names[n] stringByAppendingString:_processing.enhancementMode==n?@"   ✓":@""]];row.enabled=n==0||_processing.canEnhance;row.alpha=row.enabled?1:.4;[_panelRows addArrangedSubview:row];}
+    }else if([kind isEqualToString:@"comfort"]){
+        [_panelRows addArrangedSubview:[self optionRow:@"night" title:_nightMode?@"Ночной фильтр · включён":@"Ночной фильтр · выключен"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"auto" title:@"Автопереход к следующей серии"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"opening-settings" title:@"Опенинг · точные метки"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"auto-opening" title:[NSUserDefaults.standardUserDefaults boolForKey:@"ani.opening.auto-confirmed"]?@"Автопропуск подтверждённых · вкл.":@"Автопропуск подтверждённых · выкл."]];
+        UILabel* note=[self label:12 weight:UIFontWeightRegular color:[UIColor colorWithWhite:1 alpha:.68]];note.numberOfLines=0;note.text=@"Свайп слева — яркость, справа — громкость. Двойной тап перематывает. Удержание во время просмотра — 2×.";[_panelRows addArrangedSubview:note];
+    }else {
+        [_panelRows addArrangedSubview:[self optionRow:@"quality" title:@"Качество видео"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"open-fx" title:@"FX · улучшение изображения"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"decoder" title:@"Декодер · системный авто"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"open-comfort" title:@"Комфорт и опенинг"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"speed" title:@"Скорость воспроизведения"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"pip" title:@"Картинка в картинке"]];
+        [_panelRows addArrangedSubview:[self optionRow:@"settings-legacy" title:@"Все параметры"]];
+    }
+    (void)compact;_skipOpening.hidden=YES;_hideGeneration++;_optionsPanel.alpha=0;_optionsPanel.transform=CGAffineTransformMakeTranslation(0,20);
+    [UIView animateWithDuration:.28 delay:0 usingSpringWithDamping:.86 initialSpringVelocity:.35 options:UIViewAnimationOptionBeginFromCurrentState animations:^{self->_optionsPanel.alpha=1;self->_optionsPanel.transform=CGAffineTransformIdentity;} completion:nil];
+}
+-(void)optionPressed:(UIButton*)row {
+    NSString* key=row.accessibilityIdentifier;
+    if([key hasPrefix:@"enhance-"]){NSInteger mode=[[key substringFromIndex:8] integerValue];[self closePanel];__weak auto weak=self;[_processing setEnhancementMode:mode completion:^(BOOL ok,NSString* message){AniNativePlayerViewController* v=weak;if(v){v->_fxButton.tintColor=v->_processing.enhancementMode?tintViolet():UIColor.whiteColor;[v flashMessage:message];}}];return;}
+    if([key isEqualToString:@"open-fx"]){[self openPanel:@"fx"];return;}
+    if([key isEqualToString:@"open-comfort"]){[self openPanel:@"comfort"];return;}
+    if([key isEqualToString:@"night"]){_nightMode=!_nightMode;[NSUserDefaults.standardUserDefaults setBool:_nightMode forKey:@"ani.cinema.night"];[UIView animateWithDuration:.2 animations:^{self->_warmth.backgroundColor=[UIColor colorWithRed:.31 green:.13 blue:0 alpha:(self->_nightMode?.10:0)];}];[self openPanel:@"comfort"];return;}
+    if([key isEqualToString:@"decoder"]){[self closePanel];[self flashMessage:@"Системный AVPlayer · авто"];UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Декодирование" message:@"AVPlayer сам выбирает декодер. Ручная смена аппаратного и программного режима требует отдельного видеодвижка." preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"Готово" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];return;}
+    [self closePanel];if([key isEqualToString:@"settings-legacy"])key=@"settings";if(_actionHandler)_actionHandler(key);
 }
 -(void)toggleVideoFit { _zoomed=!_zoomed;self.playerLayer.videoGravity=_zoomed?AVLayerVideoGravityResizeAspectFill:AVLayerVideoGravityResizeAspect; _fitButton.accessibilityLabel=_zoomed?@"Вписать видео":@"Заполнить экран";[self showControls]; }
 @end

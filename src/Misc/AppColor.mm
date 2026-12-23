@@ -12,16 +12,16 @@ static UIColor* RGB(unsigned int hex) {return [UIColor colorWithRed:((hex>>16)&2
 static BOOL deepBlack(){return [NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"];}
 @implementation AppDefaultDarkTheme
 -(UIColor*)backgroundColor {
-    return RGB(deepBlack()?0x000000:0x191B23);
+    return RGB(deepBlack()?0x000000:0x121212);
 }
 -(UIColor*)foregroundColor1 {
-    return RGB(deepBlack()?0x141418:0x232630);
+    return RGB(deepBlack()?0x141418:0x242424);
 }
 -(UIColor*)foregroundColor2 {
-    return RGB(deepBlack()?0x202026:0x303440);
+    return RGB(deepBlack()?0x202026:0x303030);
 }
 -(UIColor*)primaryColor {
-    return RGB(0xB0A3F5);
+    return RGB(0xD6C6F0);
 }
 -(UIColor*)secondaryColor {
     return [UIColor systemRedColor];
@@ -39,10 +39,10 @@ static BOOL deepBlack(){return [NSUserDefaults.standardUserDefaults boolForKey:@
     return RGB(0xF5F5FA);
 }
 -(UIColor*)textSecondaryColor {
-    return RGB(0xB9BBCB);
+    return RGB(0xB9B7BE);
 }
 -(UIColor*)textShyColor {
-    return RGB(0x8B8FA2);
+    return RGB(0x909095);
 }
 @end
 

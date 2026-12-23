@@ -1,0 +1,10 @@
+# Anidelux Cinema 2.6
+- Redesigned floating navigation with one expanded selected label, independent search and poster-derived detail tint.
+- Full-screen native AVPlayer: floating Cinema control dock; brightness via left vertical gesture; relative volume via right vertical gesture; horizontal scrubbing, double tap +/- configured seconds, hold 2×, episode arrows, HUD auto hide, night tint.
+- 90–120 Hz animation target on supported devices through ProMotion opt-in and CADisplayLink. Actual cadence depends on device, iOS power settings and workload; video frame rate is untouched.
+- Opening boundaries: explicit asset chapters, strict AniSkip per episode/duration via public metadata lookup, or persistent manual marks keyed to release/source/episode/quality. The skip target is the absolute confirmed end; no fixed offset. Catalog matches are user-confirmed rather than automatically skipped, because editions may differ. Auto skip is opt-in for chapter and manual matches. Unseen opening audio/video fingerprint detection is not implemented.
+- Relative volume >100% uses a PCM MediaToolbox processing tap and soft limiter **where compatible audio is available**. iOS hardware maximum is unchanged. For streams without supported taps the app caps the control at 100%. Core Image Lanczos scaling and luminance sharpening are available for compatible unprotected file-based AVPlayer assets; HLS and other unsupported streams retain original playback.
+- Decoder selection stays system auto in AVPlayer; the UI explicitly states that a separate playback backend is needed for actual manual hardware/software switching. No fake decoder toggle or claim.
+- Run interval tests: `c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Releases tests/ani_opening_timing.cpp -o /tmp/ani-opening-test && /tmp/ani-opening-test`. Device testing needed for rendering, audio boost, supported media, live metadata coverage, performance, and persistence.
+
+References: https://api.aniskip.com/docs , https://developer.apple.com/documentation/avfoundation/avplayeritem/videocomposition , https://developer.apple.com/documentation/avfoundation/avaudiomixinputparameters/audiotapprocessor
