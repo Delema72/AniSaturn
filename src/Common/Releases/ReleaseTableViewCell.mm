@@ -9,6 +9,7 @@
 #import "ReleaseTableViewCell.h"
 #import "LoadableView.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 #import "StringCvt.h"
 
 @interface ReleaseTableViewCell ()
@@ -22,7 +23,7 @@
 
 @implementation ReleaseTableViewCell
 
-static const CGFloat RATING_BADGE_HEIGHT = 35;
+static const CGFloat RATING_BADGE_HEIGHT = 28;
 
 +(NSString*)getIdentifier {
     return @"ReleaseTableViewCell";
@@ -54,25 +55,25 @@ static const CGFloat RATING_BADGE_HEIGHT = 35;
 
 -(void)setup {
     _image_view = [LoadableImageView new];
-    _image_view.layer.cornerRadius = 8;
+    _image_view.layer.cornerRadius = 12;
     _image_view.clipsToBounds = YES;
     _image_view.contentMode = UIViewContentModeScaleAspectFill;
     _image_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(10, 0, 10, 0);
     
     _title_label = [UILabel new];
     _title_label.numberOfLines = 2;
-    _title_label.font = [UIFont boldSystemFontOfSize:_title_label.font.pointSize];
+    _title_label.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     
-    _ep_count_label = [UILabel new];
+    _ep_count_label = [UILabel new];_ep_count_label.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     
     _description_label = [UILabel new];
-    _description_label.numberOfLines = -1;
+    _description_label.numberOfLines = 4;_description_label.font=[UIFont systemFontOfSize:13];
     
     _rating_label = [UILabel new];
     _rating_label.layer.cornerRadius = RATING_BADGE_HEIGHT / 2;
     _rating_label.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner;
     _rating_label.layer.masksToBounds = YES;
-    _rating_label.textAlignment = NSTextAlignmentCenter;
+    _rating_label.textAlignment = NSTextAlignmentCenter;_rating_label.font=[UIFont systemFontOfSize:12 weight:UIFontWeightBold];
     
     [self.contentView addSubview:_image_view];
     [self.contentView addSubview:_title_label];
@@ -106,20 +107,27 @@ static const CGFloat RATING_BADGE_HEIGHT = 35;
         
         [_rating_label.trailingAnchor constraintEqualToAnchor:_image_view.trailingAnchor],
         [_rating_label.heightAnchor constraintEqualToConstant:RATING_BADGE_HEIGHT],
-        [_rating_label.widthAnchor constraintEqualToAnchor:_rating_label.heightAnchor],
+        [_rating_label.widthAnchor constraintEqualToConstant:34],
         [_rating_label.bottomAnchor constraintEqualToAnchor:_image_view.bottomAnchor],
     ]];
 }
 
 -(void)setupLayout {
-    _image_view.backgroundColor = [AppColorProvider foregroundColor1];
+    self.backgroundColor=[UIColor clearColor];self.contentView.backgroundColor=[AppColorProvider foregroundColor1];self.contentView.layer.cornerRadius=18;self.contentView.clipsToBounds=YES;self.selectionStyle=UITableViewCellSelectionStyleNone;
+    _image_view.backgroundColor = [AppColorProvider foregroundColor2];
     _title_label.textColor = [AppColorProvider textColor];
     _description_label.textColor = [AppColorProvider textSecondaryColor];
     _ep_count_label.textColor = [AppColorProvider textSecondaryColor];
-    _rating_label.textColor = [AppColorProvider textColor];
+    _rating_label.textColor = UIColor.whiteColor;
     _rating_label.backgroundColor = [UIColor systemGrayColor];
 }
 
+-(void)layoutSubviews{[super layoutSubviews];self.contentView.frame=CGRectInset(self.bounds,12,5);}
+-(void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated{
+    [super setHighlighted:highlighted animated:animated];void(^change)(void)=^{self.contentView.transform=highlighted?CGAffineTransformMakeScale(.98,.98):CGAffineTransformIdentity;};
+    if(animated&&AniAnimationsEnabled())[UIView animateWithDuration:.18 animations:change];else change();
+}
+-(void)prepareForReuse{[super prepareForReuse];self.contentView.transform=CGAffineTransformIdentity;}
 -(void)setImageUrl:(NSURL*)image_url {
     [_image_view tryLoadImageWithURL:image_url];
 }

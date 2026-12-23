@@ -8,18 +8,20 @@
 #import <Foundation/Foundation.h>
 #import "AppColor.h"
 
+static UIColor* RGB(unsigned int hex) {return [UIColor colorWithRed:((hex>>16)&255)/255.0 green:((hex>>8)&255)/255.0 blue:(hex&255)/255.0 alpha:1.0];}
+static BOOL deepBlack(){return [NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"];}
 @implementation AppDefaultDarkTheme
 -(UIColor*)backgroundColor {
-    return [UIColor systemBackgroundColor];
+    return RGB(deepBlack()?0x000000:0x191B23);
 }
 -(UIColor*)foregroundColor1 {
-    return [UIColor secondarySystemBackgroundColor];
+    return RGB(deepBlack()?0x141418:0x232630);
 }
 -(UIColor*)foregroundColor2 {
-    return [UIColor tertiarySystemBackgroundColor];
+    return RGB(deepBlack()?0x202026:0x303440);
 }
 -(UIColor*)primaryColor {
-    return [UIColor systemBlueColor];
+    return RGB(0xB0A3F5);
 }
 -(UIColor*)secondaryColor {
     return [UIColor systemRedColor];
@@ -34,28 +36,28 @@
     return [UIColor systemOrangeColor];
 }
 -(UIColor*)textColor {
-    return [UIColor whiteColor];
+    return RGB(0xF5F5FA);
 }
 -(UIColor*)textSecondaryColor {
-    return [UIColor lightGrayColor];
+    return RGB(0xB9BBCB);
 }
 -(UIColor*)textShyColor {
-    return [UIColor grayColor];
+    return RGB(0x8B8FA2);
 }
 @end
 
 @implementation AppDefaultLightTheme
 -(UIColor*)backgroundColor {
-    return [UIColor systemBackgroundColor];
+    return RGB(0xF5F5F9);
 }
 -(UIColor*)foregroundColor1 {
-    return [UIColor secondarySystemBackgroundColor];
+    return RGB(0xFFFFFF);
 }
 -(UIColor*)foregroundColor2 {
-    return [UIColor tertiarySystemBackgroundColor];
+    return RGB(0xE9E9F2);
 }
 -(UIColor*)primaryColor {
-    return [UIColor systemBlueColor];
+    return RGB(0x6453BA);
 }
 -(UIColor*)secondaryColor {
     return [UIColor systemRedColor];
@@ -70,13 +72,13 @@
     return [UIColor systemOrangeColor];
 }
 -(UIColor*)textColor {
-    return [UIColor blackColor];
+    return RGB(0x242431);
 }
 -(UIColor*)textSecondaryColor {
-    return [UIColor darkGrayColor];
+    return RGB(0x626476);
 }
 -(UIColor*)textShyColor {
-    return [UIColor grayColor];
+    return RGB(0x818397);
 }
 @end
 

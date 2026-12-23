@@ -7,6 +7,7 @@
 
 #import <Foundation/Foundation.h>
 #import "ProfileViewController.h"
+#import "SettingsProfileViewController.h"
 #import "AppColor.h"
 #import "LoadableView.h"
 #import "LibanixartApi.h"
@@ -266,19 +267,19 @@
     
     _comment_count_stat_button = [[ProfileStatsButton alloc] initWithName:NSLocalizedString(@"app.profile.stats_block.comment_count.name", "")];
     [_comment_count_stat_button addTarget:self action:@selector(onCommentsStatButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
-    _comment_count_stat_button.layer.cornerRadius = 8;
+    _comment_count_stat_button.layer.cornerRadius = 15;
     
     _video_count_stat_button = [[ProfileStatsButton alloc] initWithName:NSLocalizedString(@"app.profile.stats_block.video_count.name", "")];
     [_video_count_stat_button addTarget:self action:@selector(onVideosStatButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
-    _video_count_stat_button.layer.cornerRadius = 8;
+    _video_count_stat_button.layer.cornerRadius = 15;
     
     _collection_count_stat_button = [[ProfileStatsButton alloc] initWithName:NSLocalizedString(@"app.profile.stats_block.collection_count.name", "")];
     [_collection_count_stat_button addTarget:self action:@selector(onCollectionsStatButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
-    _collection_count_stat_button.layer.cornerRadius = 8;
+    _collection_count_stat_button.layer.cornerRadius = 15;
     
     _friend_count_stat_button = [[ProfileStatsButton alloc] initWithName:NSLocalizedString(@"app.profile.stats_block.friend_count.name", "")];
     [_friend_count_stat_button addTarget:self action:@selector(onFriendsStatButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
-    _friend_count_stat_button.layer.cornerRadius = 8;
+    _friend_count_stat_button.layer.cornerRadius = 15;
     
     [self addSubview:_stats_stack_view];
     [_stats_stack_view addArrangedSubview:_comment_count_stat_button];
@@ -863,7 +864,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     
     _avatar_image_view = [LoadableImageView new];
     _avatar_image_view.clipsToBounds = YES;
-    _avatar_image_view.layer.cornerRadius = 40;
+    _avatar_image_view.layer.cornerRadius = 44;_avatar_image_view.layer.borderWidth=2;_avatar_image_view.layer.borderColor=[AppColorProvider primaryColor].CGColor;
     
     _username_label = [UILabel new];
     
@@ -938,8 +939,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [_content_stack_view.widthAnchor constraintEqualToAnchor:_scroll_view.widthAnchor],
         [_content_stack_view.bottomAnchor constraintEqualToAnchor:_scroll_view.bottomAnchor],
         
-        [_avatar_image_view.heightAnchor constraintEqualToConstant:80],
-        [_avatar_image_view.widthAnchor constraintEqualToConstant:80],
+        [_avatar_image_view.heightAnchor constraintEqualToConstant:88],
+        [_avatar_image_view.widthAnchor constraintEqualToConstant:88],
         
         [_roles_view.heightAnchor constraintEqualToConstant:60],
         [_roles_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
@@ -1104,7 +1105,6 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     collection_comments_view_controller.delegate = self;
     
     SegmentedPageViewController* page_view_controller = [SegmentedPageViewController new];
-    [self.navigationController pushViewController:page_view_controller animated:NO];
     [page_view_controller setPageViewControllers:@[
         release_comments_view_controller,
         collection_comments_view_controller
@@ -1113,6 +1113,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         NSLocalizedString(@"app.profile.comments.release.segment", ""),
         NSLocalizedString(@"app.profile.comments.collection.segment", ""),
     ]];
+    page_view_controller.title=@"Комментарии";[self.navigationController pushViewController:page_view_controller animated:YES];
     
 
 }
@@ -1155,8 +1156,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     }];
 }
 
--(void)didEditPressedForProfileActionsView:(ProfileActionsView *)profile_actions_view {
-
+ -(void)didEditPressedForProfileActionsView:(ProfileActionsView *)profile_actions_view {
+    [self.navigationController pushViewController:[SettingsProfileViewController new] animated:YES];
 }
 
 -(void)didMessagePressedForProfileActionsView:(ProfileActionsView *)profile_actions_view {

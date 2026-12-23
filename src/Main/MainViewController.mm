@@ -44,6 +44,7 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
 
 -(void)setup {
     _page_view_controler = [SegmentedPageViewController new];
+    _page_view_controler.defaultSelectionKey=@"ani.home.default";
     [_page_view_controler setPageViewControllers:@[
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, std::nullopt, std::nullopt)],
        [[ReleasesViewController alloc] initWithPages:construct_filter_request_pages(_api_proxy.api, anixart::Release::Status::Ongoing, std::nullopt)],
@@ -66,7 +67,7 @@ anixart::FilterPages::UPtr construct_filter_request_pages(anixart::Api* api, con
     [self.view addSubview:_page_view_controler.view];
     _continueBanner=[[AniContinueBanner alloc] initWithHost:self];
     [self.view addSubview:_continueBanner];
-    if(!(YES)) _continueBanner.hidden=YES;
+
     
     _page_view_controler.view.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[

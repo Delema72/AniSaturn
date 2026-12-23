@@ -56,6 +56,8 @@ static NSString* channelTitle(const anixart::Article::Ptr& a){return a&&a->chann
 @end
 @interface AniFeedViewController () {
     std::vector<anixart::Article::Ptr> _articles;
+    std::vector<anixart::Article::Ptr> _filtered;
+    NSString* _filterQuery;
     int32_t _page;
     BOOL _loading;
     BOOL _ended;
@@ -66,6 +68,14 @@ static NSString* channelTitle(const anixart::Article::Ptr& a){return a&&a->chann
 -(void)viewDidLoad{
     [super viewDidLoad];self.title=@"Лента";self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=140;
     self.refreshControl=[UIRefreshControl new];[self.refreshControl addTarget:self action:@selector(refreshFeed) forControlEvents:UIControlEventValueChanged];[self refreshFeed];
+}
+-(void)setFilterQuery:(NSString*)query{_filterQuery=[query copy];[self applyFilter];}
+-(void)applyFilter{
+    _filtered.clear();
+    for(auto& a:_articles){if(!_filterQuery.length||[[articleBody(a) stringByAppendingString:channelTitle(a)] localizedCaseInsensitiveContainsString:_filterQuery])_filtered.push_back(a);}
+    if(_filterQuery.length&&_filtered.empty()){UILabel* l=[UILabel new];l.text=@"Нет совпадений среди загруженных записей";l.numberOfLines=0;l.textAlignment=NSTextAlignmentCenter;l.textColor=[AppColorProvider textSecondaryColor];self.tableView.backgroundView=l;}
+    else if(!_articles.empty())self.tableView.backgroundView=nil;
+    [self.tableView reloadData];
 }
 -(void)refreshFeed{if(_loading){[self.refreshControl endRefreshing];return;}_page=0;_ended=NO;[self loadPage];}
 -(void)loadPage{
@@ -78,14 +88,14 @@ static NSString* channelTitle(const anixart::Article::Ptr& a){return a&&a->chann
         for(auto& a:results)if(a&&!a->is_deleted)self->_articles.push_back(a);
         self->_ended=results.empty();self->_page=page+1;self.tableView.backgroundView=nil;
         if(self->_articles.empty()){UILabel* l=[UILabel new];l.text=@"Пока нет записей";l.textAlignment=NSTextAlignmentCenter;l.textColor=[AppColorProvider textSecondaryColor];self.tableView.backgroundView=l;}
-        [self.tableView reloadData];
+        [self applyFilter];
     }];
 }
--(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return _articles.size();}
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return _filtered.size();}
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)p{
     UITableViewCell* c=[t dequeueReusableCellWithIdentifier:@"article"];if(!c)c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"article"];
-    auto a=_articles[p.row];c.textLabel.text=channelTitle(a);c.textLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];c.textLabel.textColor=[AppColorProvider textColor];c.detailTextLabel.text=[NSString stringWithFormat:@"%@\n\n♡ %d",articleBody(a),a->vote_count];c.detailTextLabel.numberOfLines=5;c.detailTextLabel.textColor=[AppColorProvider textSecondaryColor];c.backgroundColor=[AppColorProvider foregroundColor1];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;return c;
+    auto a=_filtered[p.row];c.textLabel.text=channelTitle(a);c.textLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];c.textLabel.textColor=[AppColorProvider textColor];c.detailTextLabel.text=[NSString stringWithFormat:@"%@\n\n♡ %d",articleBody(a),a->vote_count];c.detailTextLabel.numberOfLines=5;c.detailTextLabel.textColor=[AppColorProvider textSecondaryColor];c.backgroundColor=[AppColorProvider foregroundColor1];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;return c;
 }
--(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)p{[t deselectRowAtIndexPath:p animated:YES];[self.navigationController pushViewController:[[AniArticleViewController alloc] initWithArticle:_articles[p.row]] animated:YES];}
--(void)tableView:(UITableView*)t willDisplayCell:(UITableViewCell*)c forRowAtIndexPath:(NSIndexPath*)p{if(p.row+1==_articles.size())[self loadPage];}
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)p{[t deselectRowAtIndexPath:p animated:YES];[self.navigationController pushViewController:[[AniArticleViewController alloc] initWithArticle:_filtered[p.row]] animated:YES];}
+-(void)tableView:(UITableView*)t willDisplayCell:(UITableViewCell*)c forRowAtIndexPath:(NSIndexPath*)p{if(!_filterQuery.length&&p.row+1==_filtered.size())[self loadPage];}
 @end

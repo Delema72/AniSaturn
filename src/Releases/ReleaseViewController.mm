@@ -13,6 +13,7 @@
 #import "StringCvt.h"
 #import "TypeSelectViewController.h"
 #import "PlayerViewController.h"
+#import "AniDesign.h"
 #import "LoadableView.h"
 #import "TimeCvt.h"
 #import "DynamicTableView.h"
@@ -835,13 +836,14 @@
     _content_stack_view.axis = UILayoutConstraintAxisVertical;
     _content_stack_view.distribution = UIStackViewDistributionEqualSpacing;
     _content_stack_view.alignment = UIStackViewAlignmentCenter;
-    _content_stack_view.spacing = 7;
+    _content_stack_view.spacing = 12;
     _content_stack_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 10, 0, 10);
     
     _release_image_view = [LoadableImageView new];
-    _release_image_view.layer.cornerRadius = 13.0;
+    _release_image_view.layer.cornerRadius = 20.0;
     _release_image_view.layer.masksToBounds = YES;
     _release_image_view.contentMode = UIViewContentModeScaleAspectFill;
+    AniSnowView* snow=[[AniSnowView alloc] initWithFrame:_release_image_view.bounds];snow.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[_release_image_view addSubview:snow];
 
     _title_label = [UILabel new];
     _title_label.numberOfLines = 0;
@@ -871,7 +873,7 @@
     
     _play_button = [UIButton new];
     [_play_button setTitle:NSLocalizedString(@"app.release.play_button.title", "") forState:UIControlStateNormal];
-    _play_button.layer.cornerRadius = 9.0;
+    _play_button.layer.cornerRadius = 16.0;_play_button.titleLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     [_play_button addTarget:self action:@selector(onPlayButtonPressed:) forControlEvents:UIControlEventTouchUpInside];
 
     _note_label = [UILabel new];
@@ -1045,7 +1047,7 @@
     _bookmark_button.tintColor = [AppColorProvider primaryColor];
     [_bookmark_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
     _play_button.backgroundColor = [AppColorProvider primaryColor];
-    [_play_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
+    [_play_button setTitleColor:[UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){return t.userInterfaceStyle==UIUserInterfaceStyleDark?UIColor.blackColor:UIColor.whiteColor;}] forState:UIControlStateNormal];
     _note_label.textColor = [AppColorProvider textSecondaryColor];
 }
 

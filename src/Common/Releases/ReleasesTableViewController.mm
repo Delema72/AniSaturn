@@ -127,6 +127,7 @@
 
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
+    _table_view.separatorStyle=UITableViewCellSeparatorStyleNone;
     _empty_label.textColor = [AppColorProvider textColor];
 }
 

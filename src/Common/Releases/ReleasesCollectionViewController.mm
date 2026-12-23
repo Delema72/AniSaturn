@@ -51,17 +51,17 @@
 -(void)setup {
     _image_view = [LoadableImageView new];
     _image_view.clipsToBounds = YES;
-    _image_view.layer.cornerRadius = 8;
+    _image_view.layer.cornerRadius = 14;
     _image_view.contentMode = UIViewContentModeScaleAspectFill;
     
     _title_label = [UILabel new];
-    _title_label.numberOfLines = 2;
+    _title_label.numberOfLines = 2;_title_label.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     
-    _episode_count_label = [UILabel new];
+    _episode_count_label = [UILabel new];_episode_count_label.font=[UIFont systemFontOfSize:12];
     
     _rating_badge_label = [UILabel new];
     _rating_badge_label.clipsToBounds = YES;
-    _rating_badge_label.textAlignment = NSTextAlignmentCenter;
+    _rating_badge_label.textAlignment = NSTextAlignmentCenter;_rating_badge_label.textColor=UIColor.whiteColor;_rating_badge_label.font=[UIFont systemFontOfSize:13 weight:UIFontWeightBold];
     _rating_badge_label.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMinXMaxYCorner;
     _rating_badge_label.layer.cornerRadius = 20;
     

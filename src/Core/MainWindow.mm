@@ -10,6 +10,7 @@
 #import "AppDataController.h"
 #import "AuthViewController.h"
 #import "MainTabBarController.h"
+#import "AppColor.h"
 
 @interface MainWindow ()
 @end
@@ -24,7 +25,11 @@
     AppSettingsDataController* settings_controller = [[AppDataController sharedInstance] getSettingsController];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onSettingsValueChanged:) name:(app_settings::notification_name) object:nil];
     [self setAppTheme:[settings_controller getTheme]];
+    self.tintColor=[AppColorProvider primaryColor];
+    self.backgroundColor=[AppColorProvider backgroundColor];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshDesign:) name:@"AnideluxDesignChanged" object:nil];
     
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshDesign:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     return self;
 }
 -(UIViewController*)getFirstRootViewController {
@@ -50,7 +55,18 @@
     app_settings::Appearance::Theme theme = static_cast<app_settings::Appearance::Theme>([value integerValue]);
     [self setAppTheme:theme];
 }
+-(void)refreshDesign:(NSNotification*)n {
+    AppSettingsDataController* c=[[AppDataController sharedInstance] getSettingsController];
+    // For modes that change palette without changing style, invalidate trait-resolved colors.
+    UIUserInterfaceStyle old=self.traitCollection.userInterfaceStyle;
+    self.overrideUserInterfaceStyle=old==UIUserInterfaceStyleDark?UIUserInterfaceStyleLight:UIUserInterfaceStyleDark;
+    [self setAppTheme:[c getTheme]];
+    self.tintColor=[AppColorProvider primaryColor];
+    self.backgroundColor=[AppColorProvider backgroundColor];
+}
 -(void)setAppTheme:(app_settings::Appearance::Theme)theme {
+    if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"]){self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;return;}
+    if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.power"]&&NSProcessInfo.processInfo.lowPowerModeEnabled){self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;return;}
     switch (theme) {
         case app_settings::Appearance::Theme::System:
             self.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;

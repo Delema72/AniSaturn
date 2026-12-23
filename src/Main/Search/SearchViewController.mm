@@ -7,6 +7,8 @@
 
 #import <Foundation/Foundation.h>
 #import "SearchViewController.h"
+#import "AppColor.h"
+#import "AniDesign.h"
 
 @interface SearchViewController ()
 @property(nonatomic, retain) UISearchBar* search_bar;
@@ -14,7 +16,9 @@
 @property(nonatomic, retain) UIViewController* inline_view_controller;
 @property(nonatomic, retain) NSString* initial_search_bar_text;
 
-@property(nonatomic) UIBarButtonItem* orig_right_bar_button;
+@property(nonatomic,strong) NSArray<UIBarButtonItem*>* originalRight;
+@property(nonatomic,strong) NSArray<UIBarButtonItem*>* originalLeft;
+@property(nonatomic) BOOL searching;
 
 @end
 
@@ -36,7 +40,7 @@
 }
 -(void)setup {
 //    _content_view_controller.root_search_view_controller = self;
-    _content_view_controller.additionalSafeAreaInsets = self.view.safeAreaInsets;
+    _content_view_controller.additionalSafeAreaInsets = UIEdgeInsetsZero;
     
     _search_bar = [UISearchBar new];
     _search_bar.delegate = self;
@@ -48,7 +52,7 @@
     }]];
     
     [self addChildViewController:_content_view_controller];
-    self.navigationItem.titleView = _search_bar;
+    if(_rootBrand.length)[self showBrand];else self.navigationItem.titleView = _search_bar;
     [self.view addSubview:_content_view_controller.view];
     
     _content_view_controller.view.translatesAutoresizingMaskIntoConstraints = NO;
@@ -64,20 +68,33 @@
     [_content_view_controller didMoveToParentViewController:self];
 }
 -(void)setupLayout {
-    
+    self.view.backgroundColor=[AppColorProvider backgroundColor];
+    if(_rootBrand.length)[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDesignChanged:) name:@"AnideluxDesignChanged" object:nil];
 }
+-(void)onDesignChanged:(NSNotification*)n{if(_rootBrand.length&&!_searching)[self showBrand];}
 
+-(void)showBrand{
+    UILabel* label=[UILabel new];label.text=AniWinterEnabled()?@"Anidelux ❄":(_rootBrand?:@"Anidelux");label.font=[UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];label.textColor=[AppColorProvider primaryColor];[label sizeToFit];self.navigationItem.titleView=label;
+}
+-(void)beginSearching{
+    [self loadViewIfNeeded];if(_searching)return;
+    self.navigationItem.titleView=_search_bar;[_search_bar becomeFirstResponder];
+}
 -(void)setBarButtonsHidden:(BOOL)hidden {
-    if (hidden) {
-        self.navigationItem.leftBarButtonItem = nil;
-        self.navigationItem.rightBarButtonItem = _orig_right_bar_button;
+    if(hidden){
+        if(!_searching)return;
+        _searching=NO;
+        [self.navigationItem setLeftBarButtonItems:_originalLeft animated:YES];
+        [self.navigationItem setRightBarButtonItems:_originalRight animated:YES];
+        if(_rootBrand.length)[self showBrand];
         return;
     }
-    _orig_right_bar_button = self.navigationItem.rightBarButtonItem;
+    if(_searching)return;_searching=YES;
+    _originalLeft=self.navigationItem.leftBarButtonItems;
+    _originalRight=self.navigationItem.rightBarButtonItems;
     [self.navigationItem setLeftBarButtonItem:_back_bar_button animated:YES];
     [self.navigationItem setRightBarButtonItem:_right_bar_button animated:YES];
 }
-
 -(void)showInlineSearchViewController:(UIViewController*)view_controller {
     if (!view_controller) {
         return;
@@ -102,6 +119,7 @@
     [_inline_view_controller willMoveToParentViewController:nil];
     [_inline_view_controller.view removeFromSuperview];
     [_inline_view_controller removeFromParentViewController];
+    _inline_view_controller=nil;
 }
 
 -(void)searchBarTextDidBeginEditing:(UISearchBar*)search_bar {

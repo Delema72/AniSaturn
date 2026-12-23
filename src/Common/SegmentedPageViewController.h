@@ -12,6 +12,7 @@
 
 @interface SegmentedPageViewController : UIViewController
 
+@property(nonatomic,copy) NSString* defaultSelectionKey;
 -(void)setPageViewControllers:(NSArray<UIViewController*>*)page_view_controllers;
 -(void)setSegmentTitles:(NSArray<NSString*>*)segment_titles;
 @end

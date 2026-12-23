@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "SegmentedPageViewController.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 
 @interface NoSwipeSegmentedControl : UISegmentedControl
 
@@ -42,6 +43,10 @@
 -(void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     _segmented_control.userInteractionEnabled = YES;
+    if(_current_page_index>0&&_segmented_control.numberOfSegments){
+        CGFloat w=_segmented_control.frame.size.width/_segmented_control.numberOfSegments;CGFloat offset=MAX(0,MIN(w*(_current_page_index+.5)-_segments_scroll_view.bounds.size.width/2,_segmented_control.frame.size.width-_segments_scroll_view.bounds.size.width));
+        [_segments_scroll_view setContentOffset:CGPointMake(offset,0) animated:NO];
+    }
 }
 
 -(void)viewDidLoad {
@@ -61,14 +66,17 @@
     } else {
         _segmented_control = [NoSwipeSegmentedControl new];
     }
-    _segmented_control.selectedSegmentIndex = 0;
+    NSInteger initial=_defaultSelectionKey.length?[NSUserDefaults.standardUserDefaults integerForKey:_defaultSelectionKey]:0;
+    _current_page_index=MAX(0,MIN(initial,(NSInteger)_page_view_controllers.count-1));
+    _segmented_control.selectedSegmentIndex = _current_page_index;
+    if(_defaultSelectionKey.length)[_segmented_control addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(setDefaultPage:)]];
     [_segmented_control addTarget:self action:@selector(onPagesSegmentChanged:) forControlEvents:UIControlEventValueChanged];
     
     _page_view_controller = [[UIPageViewController alloc] initWithTransitionStyle:UIPageViewControllerTransitionStyleScroll navigationOrientation:UIPageViewControllerNavigationOrientationHorizontal options:nil];
     _page_view_controller.dataSource = self;
     _page_view_controller.delegate = self;
     if (_page_view_controllers) {
-        [_page_view_controller setViewControllers:@[_page_view_controllers[0]] direction:UIPageViewControllerNavigationDirectionForward animated:YES completion:nil];
+        [_page_view_controller setViewControllers:@[_page_view_controllers[_current_page_index]] direction:UIPageViewControllerNavigationDirectionForward animated:NO completion:nil];
     }
     [self addChildViewController:_page_view_controller];
     
@@ -81,14 +89,14 @@
     _page_view_controller.view.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
         [_segments_scroll_view.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [_segments_scroll_view.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
-        [_segments_scroll_view.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor],
+        [_segments_scroll_view.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
+        [_segments_scroll_view.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
         [_segments_scroll_view.heightAnchor constraintEqualToConstant:40],
         
         [_segmented_control.topAnchor constraintEqualToAnchor:_segments_scroll_view.topAnchor],
         [_segmented_control.leadingAnchor constraintEqualToAnchor:_segments_scroll_view.leadingAnchor],
         [_segmented_control.trailingAnchor constraintEqualToAnchor:_segments_scroll_view.trailingAnchor],
-        [_segmented_control.widthAnchor constraintGreaterThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor],
+        [_segmented_control.widthAnchor constraintGreaterThanOrEqualToAnchor:_segments_scroll_view.frameLayoutGuide.widthAnchor],
         [_segmented_control.heightAnchor constraintEqualToAnchor:_segments_scroll_view.heightAnchor],
         
         [_page_view_controller.view.topAnchor constraintEqualToAnchor:_segments_scroll_view.bottomAnchor constant:8],
@@ -106,8 +114,20 @@
 }
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
+    _segmented_control.backgroundColor=[AppColorProvider foregroundColor1];_segmented_control.selectedSegmentTintColor=[AppColorProvider foregroundColor2];
+    [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider textSecondaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
+    [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider primaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
+    _segmented_control.layer.cornerRadius=16;_segmented_control.clipsToBounds=YES;
 }
 
+-(void)setDefaultPage:(UILongPressGestureRecognizer*)g {
+    if(g.state!=UIGestureRecognizerStateBegan||!_defaultSelectionKey.length||!_segment_titles.count)return;
+    CGFloat width=_segmented_control.bounds.size.width/_segment_titles.count;
+    NSInteger index=MAX(0,MIN((NSInteger)([g locationInView:_segmented_control].x/MAX(1,width)),(NSInteger)_segment_titles.count-1));
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:_segment_titles[index] message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Назначить по умолчанию" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[NSUserDefaults.standardUserDefaults setInteger:index forKey:self.defaultSelectionKey];self->_segmented_control.selectedSegmentIndex=index;[self goToPageAtIndex:index];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:AniAnimationsEnabled() completion:nil];
+}
 -(void)setPageViewControllers:(NSArray<UIViewController*>*)page_view_controllers {
     _page_view_controllers = page_view_controllers;
     if (!_page_view_controller) return;
@@ -188,7 +208,7 @@
     
     _page_view_controller.dataSource = nil;
     _page_view_controller.dataSource = self;
-    [_page_view_controller setViewControllers:@[_page_view_controllers[index]] direction:direction animated:YES completion:nil];
+    [_page_view_controller setViewControllers:@[_page_view_controllers[index]] direction:direction animated:AniAnimationsEnabled() completion:nil];
 }
 
 -(BOOL)gestureRecognizer:(UIPanGestureRecognizer*)gesture_recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)other_gesture_recognizer {
@@ -200,7 +220,7 @@
 -(void)onPageViewControllerPanGesture:(UIPanGestureRecognizer*)gesture_recognizer {
     if (gesture_recognizer.state == UIGestureRecognizerStateBegan) {
         _segmented_control.userInteractionEnabled = NO;
-    } else if (gesture_recognizer.state == UIGestureRecognizerStateEnded) {
+    } else if ((gesture_recognizer.state == UIGestureRecognizerStateEnded || gesture_recognizer.state == UIGestureRecognizerStateCancelled || gesture_recognizer.state == UIGestureRecognizerStateFailed)) {
         _segmented_control.userInteractionEnabled = YES;
     }
 }

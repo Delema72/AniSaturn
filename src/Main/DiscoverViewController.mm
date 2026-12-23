@@ -7,6 +7,7 @@
 
 #import <Foundation/Foundation.h>
 #import "DiscoverViewController.h"
+#import "AniScheduleViewController.h"
 #import "ReleaseViewController.h"
 #import "LibanixartApi.h"
 #import "StringCvt.h"
@@ -119,7 +120,7 @@
 }
 
 -(void)setup {
-    self.layer.cornerRadius = 12.0;
+    self.layer.cornerRadius = 18.0;
     self.layer.masksToBounds = YES;
     
     _gradient_layer = [CAGradientLayer layer];
@@ -288,7 +289,7 @@
 }
 
 -(void)setup {
-    self.layer.cornerRadius = 8;
+    self.layer.cornerRadius = 14;
     self.clipsToBounds = YES;
     
     _image_view = [UIImageView new];
@@ -471,7 +472,7 @@
     _content_stack_view.axis = UILayoutConstraintAxisVertical;
     _content_stack_view.distribution = UIStackViewDistributionEqualSpacing;
     _content_stack_view.alignment = UIStackViewAlignmentCenter;
-    _content_stack_view.spacing = 7;
+    _content_stack_view.spacing = 16;
     
     _interesting_view = [DiscoverInterestingView new];
     _interesting_view.delegate = self;
@@ -594,7 +595,7 @@
     [self.navigationController pushViewController:[ReleasesPopularPageViewController new] animated:YES];
 }
 -(void)didSchedulePressedForDiscoverOptionsView:(DiscoverOptionsView *)discover_options_view {
-    // TODO
+    [self.navigationController pushViewController:[AniScheduleViewController new] animated:YES];
 }
 -(void)didCollectionsPressedForDiscoverOptionsView:(DiscoverOptionsView *)discover_options_view {
     [self.navigationController pushViewController:[[CollectionsCollectionViewController alloc] initWithPages:_api_proxy.api->collections().all_collections(anixart::Collection::Sort::YearPopular, 1, 0) axis:UICollectionViewScrollDirectionVertical] animated:YES];

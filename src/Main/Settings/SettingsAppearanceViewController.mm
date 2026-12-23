@@ -1,149 +1,54 @@
-//
-//  SettingsAppearanceViewController.m
-//  AniAnglia
-//
-//  Created by Toilettrauma on 10.04.2025.
-//
-
-#import <Foundation/Foundation.h>
 #import "SettingsAppearanceViewController.h"
-#import "CustomTableViewCells.h"
 #import "AppColor.h"
 #import "AppDataController.h"
-
-@interface SettingsAppearanceViewController () <UITableViewDataSource, UITableViewDelegate>
-@property(nonatomic, strong) AppSettingsDataController* settings_data_controller;
-@property(nonatomic, retain) UITableView* content_table_view;
+#import "AniDesign.h"
+@interface SettingsAppearanceViewController () <UITableViewDataSource,UITableViewDelegate>
+@property(nonatomic,strong) AppSettingsDataController* settings;
+@property(nonatomic,strong) UITableView* table;
 @end
-
 @implementation SettingsAppearanceViewController
-
--(void)viewDidLoad {
-    [super viewDidLoad];
-    
-    _settings_data_controller = [[AppDataController sharedInstance] getSettingsController];
-    [self setup];
-    [self setupLayout];
+-(void)viewDidLoad{
+ [super viewDidLoad];[NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.bookmarks.default":@2}];self.title=@"Внешний вид";self.view.backgroundColor=[AppColorProvider backgroundColor];_settings=[[AppDataController sharedInstance] getSettingsController];
+ _table=[[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];_table.translatesAutoresizingMaskIntoConstraints=NO;_table.dataSource=self;_table.delegate=self;_table.backgroundColor=[AppColorProvider backgroundColor];[self.view addSubview:_table];
+ [NSLayoutConstraint activateConstraints:@[[_table.topAnchor constraintEqualToAnchor:self.view.topAnchor],[_table.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],[_table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
 }
--(void)setup {
-    _content_table_view = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
-    [_content_table_view registerClass:TransitionTableViewCell.class forCellReuseIdentifier:[TransitionTableViewCell getIdentifier]];
-    [_content_table_view registerClass:PlainTableViewCell.class forCellReuseIdentifier:[PlainTableViewCell getIdentifier]];
-    [_content_table_view registerClass:MenuTableViewCell.class forCellReuseIdentifier:[MenuTableViewCell getIdentifier]];
-    _content_table_view.dataSource = self;
-    _content_table_view.delegate = self;
-    
-    [self.view addSubview:_content_table_view];
-    
-    _content_table_view.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [_content_table_view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [_content_table_view.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
-        [_content_table_view.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
-        [_content_table_view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
-    ]];
+-(NSInteger)numberOfSectionsInTableView:(UITableView*)t{return 3;}
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return s==0?2:(s==1?4:2);}
+-(NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s{return @[@"Тема",@"Интерфейс",@"Особые эффекты"][s];}
+-(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{if(s==2)return @"Зимнее оформление включается автоматически в праздничный период. Эффекты можно отключить в любое время.";return nil;}
+-(NSInteger)themeIndex{
+ if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"])return 3;
+ if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.power"])return 4;
+ switch([_settings getTheme]){case app_settings::Appearance::Theme::Light:return 1;case app_settings::Appearance::Theme::Dark:return 2;default:return 0;}
 }
--(void)setupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
-    _content_table_view.backgroundColor = [AppColorProvider backgroundColor];
+-(NSArray*)themes{return @[@"Как в системе",@"Светлая",@"Тёмная",@"Глубокий чёрный",@"Энергосбережение"];}
+-(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
+ UITableViewCell* c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];c.textLabel.textColor=[AppColorProvider textColor];c.detailTextLabel.textColor=[AppColorProvider textSecondaryColor];c.backgroundColor=[AppColorProvider foregroundColor1];c.textLabel.numberOfLines=0;
+ NSArray* labels=i.section==0?@[@"Тема оформления",@"Вид релизов"]:i.section==1?@[@"Компактное меню",@"Вкладка на главной",@"Вкладка в закладках",@"Плавные анимации"]:@[@"Новогодний снег",@"Режим экономии ресурсов"];
+ c.textLabel.text=labels[i.row];
+ if(i.section==0&&i.row==0){c.detailTextLabel.text=[self themes][[self themeIndex]];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
+ else if(i.section==0){c.detailTextLabel.text=[_settings getMainDisplayStyle]==app_settings::Appearance::DisplayStyle::Cards?@"Карточки":@"Список";c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
+ else if(i.section==1&&(i.row==1||i.row==2)){NSArray* tabs=[self tabsForRow:i.row];NSString* key=i.row==1?@"ani.home.default":@"ani.bookmarks.default";NSInteger n=[NSUserDefaults.standardUserDefaults integerForKey:key];c.detailTextLabel.text=tabs[MAX(0,MIN(n,(NSInteger)tabs.count-1))];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
+ else {
+    NSString* key=i.section==1?(i.row==0?@"ani.design.compact":@"ani.design.reduce"):(i.row==0?@"ani.design.winter":@"ani.design.reduce");
+    UISwitch* sw=[UISwitch new];sw.accessibilityIdentifier=key;sw.onTintColor=[AppColorProvider primaryColor];sw.on=[key isEqualToString:@"ani.design.winter"]?AniWinterEnabled():[NSUserDefaults.standardUserDefaults boolForKey:key];if(i.section==1&&i.row==3){sw.on=!sw.on;sw.tag=1;}[sw addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;c.selectionStyle=UITableViewCellSelectionStyleNone;
+ }
+ return c;
 }
-
--(NSInteger)numberOfSectionsInTableView:(UITableView *)table_view {
-    return 1;
+-(NSArray*)tabsForRow:(NSInteger)row{return row==1?@[@"Все",@"Онгоинги",@"Анонсы",@"Завершённые",@"Фильмы",@"OVA"]:@[@"Коллекции",@"История",@"Избранное",@"Смотрю",@"В планах",@"Просмотрено",@"Отложено",@"Брошено"];}
+-(void)toggle:(UISwitch*)s{[NSUserDefaults.standardUserDefaults setBool:s.tag==1?!s.on:s.on forKey:s.accessibilityIdentifier];AniDesignChanged();[_table reloadData];}
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
+ [t deselectRowAtIndexPath:i animated:YES];NSArray* opts=nil;
+ if(i.section==0)opts=i.row==0?[self themes]:@[@"Список",@"Карточки"];
+ else if(i.section==1&&(i.row==1||i.row==2))opts=[self tabsForRow:i.row];
+ if(!opts)return;
+ UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Выбери вариант" message:nil preferredStyle:UIAlertControllerStyleAlert];
+ for(NSUInteger n=0;n<opts.count;n++){[a addAction:[UIAlertAction actionWithTitle:opts[n] style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){
+     if(i.section==0&&i.row==0){NSUserDefaults* d=NSUserDefaults.standardUserDefaults;[d setBool:n==3 forKey:@"ani.theme.deep"];[d setBool:n==4 forKey:@"ani.theme.power"];[self.settings setTheme:n==1?app_settings::Appearance::Theme::Light:(n==2||n==3?app_settings::Appearance::Theme::Dark:app_settings::Appearance::Theme::System)];}
+     else if(i.section==0)[self.settings setMainDisplayStyle:n==0?app_settings::Appearance::DisplayStyle::Table:app_settings::Appearance::DisplayStyle::Cards];
+     else [NSUserDefaults.standardUserDefaults setInteger:n forKey:i.row==1?@"ani.home.default":@"ani.bookmarks.default"];
+     AniDesignChanged();[self.table reloadData];
+ }]];}
+ [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
 }
--(NSInteger)tableView:(UITableView *)table_view numberOfRowsInSection:(NSInteger)section {
-    switch(section) {
-        case 0:
-            return 2;
-    }
-    return 0;
-}
-
--(CGFloat)tableView:(UITableView *)table_view heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return 50;
-}
--(NSString *)tableView:(UITableView *)table_view titleForFooterInSection:(NSInteger)section {
-
-    return nil;
-}
--(UITableViewCell *)tableView:(UITableView *)table_view cellForRowAtIndexPath:(NSIndexPath *)index_path {
-    NSInteger section = index_path.section;
-    NSInteger row = index_path.row;
-    if (section == 0) {
-        if (row == 0) {
-            MenuTableViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[MenuTableViewCell getIdentifier] forIndexPath:index_path];
-            
-            [cell setTitle:NSLocalizedString(@"app.settings.appearance.theme", "")];
-            [cell setContent:[self getCurrentThemeName]];
-            [cell setMenuActions:@[
-                [UIAction actionWithTitle:NSLocalizedString(@"app.settings.appearance.theme.dark", "") image:nil identifier:nil handler:^(UIAction* action) {
-                    [self onThemeMenuItemSelected:app_settings::Appearance::Theme::Dark];
-                }],
-                [UIAction actionWithTitle:NSLocalizedString(@"app.settings.appearance.theme.light", "") image:nil identifier:nil handler:^(UIAction* action) {
-                    [self onThemeMenuItemSelected:app_settings::Appearance::Theme::Light];
-                }],
-                [UIAction actionWithTitle:NSLocalizedString(@"app.settings.appearance.theme.system", "") image:nil identifier:nil handler:^(UIAction* action) {
-                    [self onThemeMenuItemSelected:app_settings::Appearance::Theme::System];
-                }],
-            ]];
-            return cell;
-        }
-        if (row == 1) {
-            MenuTableViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[MenuTableViewCell getIdentifier] forIndexPath:index_path];
-            
-            [cell setTitle:NSLocalizedString(@"app.settings.appearance.main_display_style", "")];
-            [cell setContent:[self getCurrentMainDisplayStyleName]];
-            [cell setMenuActions:@[
-                [UIAction actionWithTitle:NSLocalizedString(@"app.settings.appearance.main_display_style.table", "") image:nil identifier:nil handler:^(UIAction* action) {
-                    [self onDisplayStyleMenuItemSelected:app_settings::Appearance::DisplayStyle::Table];
-                }],
-                [UIAction actionWithTitle:NSLocalizedString(@"app.settings.appearance.main_display_style.cards", "") image:nil identifier:nil handler:^(UIAction* action) {
-                    [self onDisplayStyleMenuItemSelected:app_settings::Appearance::DisplayStyle::Cards];
-                }],
-            ]];
-            return cell;
-        }
-    }
-    
-    return nil;
-}
-
--(NSString*)getCurrentThemeName {
-    switch ([_settings_data_controller getTheme]) {
-        case app_settings::Appearance::Theme::Dark:
-            return NSLocalizedString(@"app.settings.appearance.theme.dark", "");
-        case app_settings::Appearance::Theme::Light:
-            return NSLocalizedString(@"app.settings.appearance.theme.light", "");
-        case app_settings::Appearance::Theme::System:
-            return NSLocalizedString(@"app.settings.appearance.theme.system", "");
-    }
-}
--(NSString*)getCurrentMainDisplayStyleName {
-    switch ([_settings_data_controller getMainDisplayStyle]) {
-        case app_settings::Appearance::DisplayStyle::Table:
-            return NSLocalizedString(@"app.settings.appearance.main_display_style.table", "");
-        case app_settings::Appearance::DisplayStyle::Cards:
-            return NSLocalizedString(@"app.settings.appearance.main_display_style.cards", "");
-    }
-}
-
--(void)tableView:(UITableView *)table_view didSelectRowAtIndexPath:(NSIndexPath *)index_path {
-    NSInteger section = index_path.section;
-    NSInteger row = index_path.row;
-    [table_view deselectRowAtIndexPath:index_path animated:YES];
-    
-    // TODO
-}
-
--(void)onThemeMenuItemSelected:(app_settings::Appearance::Theme)theme {
-    [_settings_data_controller setTheme:theme];
-    [_content_table_view reloadData];
-}
--(void)onDisplayStyleMenuItemSelected:(app_settings::Appearance::DisplayStyle)style {
-    [_settings_data_controller setMainDisplayStyle:style];
-    [_content_table_view reloadData];
-}
-
-
-
 @end

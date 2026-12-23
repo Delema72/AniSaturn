@@ -139,6 +139,7 @@ target_link_libraries(${PROJECT_NAME}
     "-framework CoreMedia"
     "-framework AVFoundation"
     "-framework AVKit"
+    "-framework SafariServices"
     "-framework MediaPlayer"
     "-framework AVFAudio"
     "-framework SystemConfiguration"

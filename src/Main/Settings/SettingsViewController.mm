@@ -16,6 +16,8 @@
 #import "SettingsAppearanceViewController.h"
 #import "SettingsSecurityViewController.h"
 #import "SettingsPlaybackViewController.h"
+#import "ProfileFriendsViewController.h"
+#import <SafariServices/SafariServices.h>
 
 @interface SettingsViewController () <UITableViewDataSource, UITableViewDelegate>
 @property(nonatomic, strong) LibanixartApi* api_proxy;
@@ -124,7 +126,7 @@
         if (row == 1) {
             TransitionTableViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[TransitionTableViewCell getIdentifier]];
             
-            [cell setName:NSLocalizedString(@"app.settings.notifications.name", "")];
+            [cell setName:@"Заявки и друзья"];
             [cell setContent:nil];
             [cell setImage:[UIImage systemImageNamed:@"bell.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemPurpleColor]];
             return cell;
@@ -197,12 +199,25 @@
     if (section == 1) {
         if (row == 0) {
             [self onAppearanceSelected];
+        } else if(row==1){
+            [self.navigationController pushViewController:[[ProfileFriendsViewController alloc] initWithProfileID:[[AppDataController sharedInstance] getMyProfileID] isMyProfile:YES] animated:YES];
+        } else if(row==2){[self showCache];
         } else if(row == 3) {
             [self.navigationController pushViewController:[SettingsPlaybackViewController new] animated:YES];
         }
     }
+    if(section==3){
+        NSURL* url=[NSURL URLWithString:row==0?@"https://anixart-app.com/faq":@"https://anixart-app.com/rules"];
+        [self presentViewController:[[SFSafariViewController alloc] initWithURL:url] animated:YES completion:nil];
+    }
 }
-
+-(void)showCache {
+    NSURLCache* cache=NSURLCache.sharedURLCache;
+    NSString* msg=[NSString stringWithFormat:@"Кэш изображений и сетевых ответов: %.1f МБ. История и аккаунт останутся.",(cache.currentDiskUsage+cache.currentMemoryUsage)/1048576.0];
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Данные и память" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Очистить кэш" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* x){[cache removeAllCachedResponses];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
+}
 -(void)onLogoutItemSelected {
     
 }

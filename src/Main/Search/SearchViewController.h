@@ -34,6 +34,8 @@
 
 -(instancetype)initWithContentViewController:(UIViewController*)content_view_controller;
 
+@property(nonatomic,copy) NSString* rootBrand;
+-(void)beginSearching;
 -(void)setSearchText:(NSString*)text;
 -(void)endSearching;
 @end

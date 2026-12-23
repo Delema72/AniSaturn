@@ -135,23 +135,18 @@
 }
 
 -(void)tryLoadImageWithURL:(NSURL*)url {
-    self.image = nil;
-    if (_url_load_task) {
-        [_url_load_task cancel];
-    }
+    if(_url_load_task){[_url_load_task cancel];_url_load_task=nil;}
+    self.image=nil;
+    if(!url||!url.host.length||!([url.scheme isEqualToString:@"https"]||[url.scheme isEqualToString:@"http"])){[_loadable_view endLoading];return;}
     [_loadable_view startLoading];
-    _url_load_task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (error != nil || data == nil) {
-            // error
-            return;
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            UIImage* image = [UIImage imageWithData:data];
-            self.image = image;
-            [self->_loadable_view endLoading];
+    __weak LoadableImageView* weakSelf=self;
+    __block NSURLSessionDataTask* task=nil;
+    task=[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
+        UIImage* pic=(!error&&data.length)?[UIImage imageWithData:data]:nil;
+        dispatch_async(dispatch_get_main_queue(),^{LoadableImageView* owner=weakSelf;if(!owner||owner->_url_load_task!=task){task=nil;return;}
+            owner->_url_load_task=nil;owner.image=pic;[owner->_loadable_view endLoading];task=nil;
         });
     }];
-    [_url_load_task resume];
+    _url_load_task=task;[task resume];
 }
-
 @end

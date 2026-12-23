@@ -22,6 +22,10 @@
 #import "ReleasesViewController.h"
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
+#import "AniDesign.h"
+#import "LoadableView.h"
+#import "ProfileFriendsViewController.h"
+#import "SettingsProfileViewController.h"
 #import "SegmentedPageViewController.h"
 #import "CollectionsCollectionViewController.h"
 
@@ -47,7 +51,21 @@
 -(void)setQuery:(NSString*)query;
 @end
 
-@interface MainTabBarController ()
+// Hide the main floating menu when a detail screen is pushed.
+@interface AniRootNavigationController : UINavigationController
+@end
+@implementation AniRootNavigationController
+-(void)pushViewController:(UIViewController*)vc animated:(BOOL)animated{
+    if(self.viewControllers.count)vc.hidesBottomBarWhenPushed=YES;
+    [super pushViewController:vc animated:animated];
+}
+@end
+@interface MainTabBarController () <UITabBarControllerDelegate>
+@property(nonatomic,strong) SearchViewController* feedSearch;
+@property(nonatomic,strong) AniFeedViewController* feedController;
+@property(nonatomic,strong) UIViewController* searchAction;
+@property(nonatomic,strong) UIVisualEffectView* menuBackground;
+@property(nonatomic,strong) NSMutableArray<LoadableImageView*>* avatars;
 @property(nonatomic, strong) LibanixartApi* api_proxy;
 @property(nonatomic, strong) AppDataController* app_data_controller;
 @property(nonatomic, retain) SearchViewController* main_search_view_controller;
@@ -177,6 +195,9 @@
     [self setup];
     [self setupTabs];
     [self setupLayout];
+    self.delegate=self;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDesignChanged:) name:@"AnideluxDesignChanged" object:nil];
+    [self loadAvatar];
 }
 
 -(void)setup {
@@ -205,16 +226,12 @@
     _bookmarks_search_view_controller.delegate = self;
     _bookmarks_search_view_controller.search_bar_placeholder = NSLocalizedString(@"app.bookmarks.search_bar.placeholder", "");
     
-    _profile_search_view_controller = [[SearchViewController alloc] initWithContentViewController:[[ProfileViewController alloc] initWithMyProfile]];
-    _profile_search_view_controller.data_source = self;
-    _profile_search_view_controller.delegate = self;
-    _profile_search_view_controller.search_bar_placeholder = NSLocalizedString(@"app.profile.search.placeholder", "");
-    _profile_search_view_controller.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gear"] style:UIBarButtonItemStylePlain target:self action:@selector(onSettingsBarButtonPressed:)];
+
     
-    _main_nav_controller = [[UINavigationController alloc] initWithRootViewController:_main_search_view_controller];
-    _discover_nav_controller = [[UINavigationController alloc] initWithRootViewController:_discover_search_view_controller];
-    _bookmarks_nav_controller = [[UINavigationController alloc] initWithRootViewController:_bookmarks_search_view_controller];
-    _profile_nav_controller = [[UINavigationController alloc] initWithRootViewController:_profile_search_view_controller];
+    _main_nav_controller = [[AniRootNavigationController alloc] initWithRootViewController:_main_search_view_controller];
+    _discover_nav_controller = [[AniRootNavigationController alloc] initWithRootViewController:_discover_search_view_controller];
+    _bookmarks_nav_controller = [[AniRootNavigationController alloc] initWithRootViewController:_bookmarks_search_view_controller];
+
     
     _main_nav_controller.tabBarItem.title = NSLocalizedString(@"app.main_tab_bar.main_tab.title", "");
     _main_nav_controller.tabBarItem.image = [UIImage systemImageNamed:@"house"];
@@ -225,26 +242,87 @@
     _bookmarks_nav_controller.tabBarItem.title = NSLocalizedString(@"app.main_tab_bar.bookmarks_tab.title", "");
     _bookmarks_nav_controller.tabBarItem.image = [UIImage systemImageNamed:@"bookmark"];
     _bookmarks_nav_controller.tabBarItem.selectedImage = [UIImage systemImageNamed:@"bookmark.fill"];
-    _profile_nav_controller.tabBarItem.title = NSLocalizedString(@"app.main_tab_bar.profile_tab.title", "");
-    _profile_nav_controller.tabBarItem.image = [UIImage systemImageNamed:@"person"];
-    _profile_nav_controller.tabBarItem.selectedImage = [UIImage systemImageNamed:@"person.fill"];
 
-    UINavigationController* feed=[[UINavigationController alloc] initWithRootViewController:[AniFeedViewController new]];
+
+    _feedController=[AniFeedViewController new];
+    _feedSearch=[[SearchViewController alloc] initWithContentViewController:_feedController];_feedSearch.data_source=self;_feedSearch.delegate=self;_feedSearch.search_bar_placeholder=@"Поиск загруженных публикаций";
+    UINavigationController* feed=[[AniRootNavigationController alloc] initWithRootViewController:_feedSearch];
     feed.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Лента" image:[UIImage systemImageNamed:@"newspaper"] selectedImage:[UIImage systemImageNamed:@"newspaper.fill"]];
-    [self setViewControllers:@[
-        _main_nav_controller,
-        _discover_nav_controller,
-        _bookmarks_nav_controller,
-        feed,
-        _profile_nav_controller
-    ]];
+    _searchAction=[UIViewController new];_searchAction.tabBarItem=[[UITabBarItem alloc] initWithTitle:@"Поиск" image:[UIImage systemImageNamed:@"magnifyingglass.circle.fill"] tag:4];
+    _avatars=[NSMutableArray array];
+    for(SearchViewController* root in @[_main_search_view_controller,_discover_search_view_controller,_bookmarks_search_view_controller,_feedSearch])[self configureHeader:root];
+    [self setViewControllers:@[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,feed,_searchAction]];
+    [self applyCompactMenu];
 }
-
+-(void)configureHeader:(SearchViewController*)root {
+    root.rootBrand=@"Anidelux";
+    LoadableImageView* avatar=[LoadableImageView new];avatar.frame=CGRectMake(0,0,34,34);
+    avatar.image=[UIImage systemImageNamed:@"person.crop.circle.fill"];avatar.tintColor=[AppColorProvider primaryColor];avatar.backgroundColor=[AppColorProvider foregroundColor2];avatar.contentMode=UIViewContentModeScaleAspectFill;avatar.layer.cornerRadius=17;avatar.clipsToBounds=YES;avatar.userInteractionEnabled=YES;avatar.isAccessibilityElement=YES;avatar.accessibilityLabel=@"Мой профиль";avatar.accessibilityTraits=UIAccessibilityTraitButton;
+    [avatar addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(openProfile)]];
+    [avatar addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(profileMenu:)]];
+    [_avatars addObject:avatar];
+    root.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc] initWithCustomView:avatar],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"bell"] style:UIBarButtonItemStylePlain target:self action:@selector(openRequests)],[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(onSettingsBarButtonPressed:)]];
+    if(root==_main_search_view_controller||root==_discover_search_view_controller)root.navigationItem.leftBarButtonItem=root.right_bar_button;
+}
+-(void)loadAvatar {
+    auto profileID=[_app_data_controller getMyProfileID];__block NSURL* url=nil;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api){auto profile=api->profiles().get_profile(profileID).first;if(profile)url=[NSURL URLWithString:TO_NSSTRING(profile->avatar_url)];return NO;} completion:^(BOOL failed){if(!failed&&url)for(LoadableImageView* v in self.avatars)[v tryLoadImageWithURL:url];}];
+}
+-(void)openProfile {
+    _profile_search_view_controller=[[SearchViewController alloc] initWithContentViewController:[[ProfileViewController alloc] initWithMyProfile]];
+    _profile_search_view_controller.data_source=self;_profile_search_view_controller.delegate=self;_profile_search_view_controller.search_bar_placeholder=@"Поиск пользователей";
+    _profile_search_view_controller.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(onSettingsBarButtonPressed:)];
+    [(UINavigationController*)self.selectedViewController pushViewController:_profile_search_view_controller animated:AniAnimationsEnabled()];
+}
+-(void)clearFeedFilter{[_feedController setFilterQuery:@""];_feedSearch.navigationItem.leftBarButtonItem=nil;}
+-(void)openRequests {
+    auto id_=[_app_data_controller getMyProfileID];
+    ProfilesTableViewController* vc=[[ProfilesTableViewController alloc] initWithTableView:[UITableView new] pages:_api_proxy.api->profiles().friend_requests_in(0)];vc.title=@"Заявки в друзья";
+    [(UINavigationController*)self.selectedViewController pushViewController:vc animated:AniAnimationsEnabled()];
+}
+-(void)profileMenu:(UILongPressGestureRecognizer*)g {
+    if(g.state!=UIGestureRecognizerStateBegan)return;
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Мой профиль" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Открыть профиль" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self openProfile];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Мои друзья" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[(UINavigationController*)self.selectedViewController pushViewController:[[ProfileFriendsViewController alloc] initWithProfileID:[self.app_data_controller getMyProfileID] isMyProfile:YES] animated:YES];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Редактировать" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[(UINavigationController*)self.selectedViewController pushViewController:[SettingsProfileViewController new] animated:YES];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:AniAnimationsEnabled() completion:nil];
+}
 -(void)setupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
-    self.tabBar.unselectedItemTintColor = [UIColor systemGrayColor];
-    self.tabBar.tintColor = [AppColorProvider primaryColor];
-    self.tabBar.backgroundColor = [AppColorProvider backgroundColor];
+    self.view.backgroundColor=[AppColorProvider backgroundColor];self.tabBar.tintColor=[AppColorProvider primaryColor];self.tabBar.unselectedItemTintColor=[AppColorProvider textSecondaryColor];
+    UITabBarAppearance* appearance=[UITabBarAppearance new];[appearance configureWithTransparentBackground];appearance.backgroundColor=UIColor.clearColor;appearance.shadowColor=UIColor.clearColor;
+    self.tabBar.standardAppearance=appearance;if(@available(iOS 15.0,*))self.tabBar.scrollEdgeAppearance=appearance;
+    if(!_menuBackground){_menuBackground=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];_menuBackground.userInteractionEnabled=NO;_menuBackground.layer.cornerRadius=25;_menuBackground.clipsToBounds=YES;[self.tabBar insertSubview:_menuBackground atIndex:0];}
+    _menuBackground.contentView.backgroundColor=[[AppColorProvider foregroundColor1] colorWithAlphaComponent:.85];
+    self.tabBar.backgroundColor=[AppColorProvider backgroundColor];
+    for(id nav in @[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,self.viewControllers[3]]){
+        UINavigationBarAppearance* bar=[UINavigationBarAppearance new];[bar configureWithOpaqueBackground];bar.backgroundColor=[AppColorProvider backgroundColor];bar.shadowColor=UIColor.clearColor;bar.titleTextAttributes=@{NSForegroundColorAttributeName:[AppColorProvider textColor]};((UINavigationController*)nav).navigationBar.standardAppearance=bar;((UINavigationController*)nav).navigationBar.scrollEdgeAppearance=bar;((UINavigationController*)nav).navigationBar.tintColor=[AppColorProvider primaryColor];
+    }
+}
+-(void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];CGRect b=self.tabBar.bounds;CGFloat h=MAX(44,b.size.height-self.tabBar.safeAreaInsets.bottom);_menuBackground.frame=CGRectMake(10,1,MAX(0,b.size.width-20),MAX(0,h-2));[self.tabBar sendSubviewToBack:_menuBackground];
+}
+-(void)applyCompactMenu {
+    BOOL compact=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.compact"];
+    NSArray* labels=@[@"Главная",@"Обзор",@"Закладки",@"Лента",@"Поиск"];
+    for(NSUInteger i=0;i<self.viewControllers.count;i++){UITabBarItem* item=self.viewControllers[i].tabBarItem;item.title=compact?@"":labels[i];item.accessibilityLabel=labels[i];item.imageInsets=compact?UIEdgeInsetsMake(5,0,-5,0):UIEdgeInsetsZero;}
+}
+-(void)onDesignChanged:(NSNotification*)n{[self applyCompactMenu];[self setupLayout];[self.view setNeedsLayout];}
+-(BOOL)tabBarController:(UITabBarController*)tab shouldSelectViewController:(UIViewController*)vc{
+    if(vc==_searchAction){
+        UINavigationController* nav=(UINavigationController*)self.selectedViewController;
+        if([nav.topViewController isKindOfClass:SearchViewController.class])[(SearchViewController*)nav.topViewController beginSearching];
+        return NO;
+    }
+    if(vc==self.selectedViewController){UINavigationController* nav=(UINavigationController*)vc;if(nav.viewControllers.count>1){[nav popToRootViewControllerAnimated:AniAnimationsEnabled()];return NO;}[self scrollToTop:nav.topViewController.view];}
+    return YES;
+}
+-(void)scrollToTop:(UIView*)view{
+    if([view isKindOfClass:UIScrollView.class]){UIScrollView* sv=(UIScrollView*)view;if(sv.contentSize.height>sv.bounds.size.height)[sv setContentOffset:CGPointMake(sv.contentOffset.x,-sv.adjustedContentInset.top) animated:AniAnimationsEnabled()];}
+    for(UIView* sub in view.subviews)[self scrollToTop:sub];
+}
+-(void)tabBarController:(UITabBarController*)tab didSelectViewController:(UIViewController*)vc{
+    if(AniAnimationsEnabled()){UISelectionFeedbackGenerator* feedback=[UISelectionFeedbackGenerator new];[feedback selectionChanged];UIView* v=vc.view;v.alpha=.92;[UIView animateWithDuration:.20 animations:^{v.alpha=1;}];}
 }
 
 -(UIViewController*)inlineViewControllerForSearchViewController:(SearchViewController*)search_view_controller {
@@ -272,6 +350,7 @@
 }
 -(void)searchViewController:(SearchViewController*)search_view_controller didSearchWithQuery:(NSString*)query {
     [search_view_controller setSearchText:@""];
+    if(search_view_controller==_feedSearch){[_feedController setFilterQuery:query];_feedSearch.navigationItem.leftBarButtonItem=query.length?[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"xmark.circle"] style:UIBarButtonItemStylePlain target:self action:@selector(clearFeedFilter)]:nil;return;}
     if (search_view_controller == _main_search_view_controller) {
         [_app_data_controller addSearchHistoryItem:query];
         

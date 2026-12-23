@@ -67,6 +67,7 @@
 
 -(void)setup {
     _page_view_controller = [SegmentedPageViewController new];
+    if(_is_my_profile){[NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.bookmarks.default":@2}];_page_view_controller.defaultSelectionKey=@"ani.bookmarks.default";}
     [_page_view_controller setPageViewControllers:[self getProfileListsViewControllers]];
     [_page_view_controller setSegmentTitles:[self getProfileListsNames]];
     [self addChildViewController:_page_view_controller];
