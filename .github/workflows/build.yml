@@ -9,7 +9,7 @@ on:
       version_short:
         description: 'Version (for example 2.2.2)'
         required: true
-        default: '2.8.1'
+        default: '2.8.2'
         type: string
       version_build:
         description: 'Build number'
@@ -39,7 +39,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      VERSION_INPUT: ${{ inputs.version_short || '2.8.1' }}
+      VERSION_INPUT: ${{ inputs.version_short || '2.8.2' }}
       BUILD_INPUT: ${{ inputs.version_build || github.run_number }}
       BUNDLE_INPUT: ${{ inputs.bundle_id || 'anidelux.tg' }}
     steps:

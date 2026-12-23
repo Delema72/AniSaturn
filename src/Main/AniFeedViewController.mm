@@ -8,6 +8,7 @@
 #include <boost/variant/get.hpp>
 #include <set>
 #include <cmath>
+#include <exception>
 
 static NSString* plain(NSString* s) {
     s=s?:@"";
@@ -99,10 +100,11 @@ static void feedError(UIViewController* owner,NSString* title) {
 }
 @end
 
-@interface AniArticleCommentsController : UITableViewController {
+@interface AniArticleCommentsController : UITableViewController <UISearchBarDelegate> {
     anixart::Article::Ptr _article;
     anixart::Comment::Ptr _parent;
-    std::vector<anixart::Comment::Ptr> _comments;
+    std::vector<anixart::Comment::Ptr> _comments,_shownComments;
+    NSString* _commentQuery;
     int32_t _page;
     BOOL _loading,_ended,_sending;
 }
@@ -116,6 +118,7 @@ static void feedError(UIViewController* owner,NSString* title) {
     [super viewDidLoad];self.title=_parent?@"Ответы":@"Комментарии";
     self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.separatorStyle=UITableViewCellSeparatorStyleNone;
     self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=115;
+    UISearchBar* search=[UISearchBar new];search.placeholder=@"Поиск в обсуждении";search.searchBarStyle=UISearchBarStyleMinimal;search.delegate=self;search.frame=CGRectMake(0,0,self.tableView.bounds.size.width,52);self.tableView.tableHeaderView=search;self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.and.pencil"] style:UIBarButtonItemStylePlain target:self action:@selector(compose)];
     self.navigationItem.rightBarButtonItem.accessibilityLabel=@"Написать комментарий";
     if(_article&&_article->channel&&!_article->channel->is_commenting_enabled)self.navigationItem.rightBarButtonItem.enabled=NO;
@@ -133,11 +136,12 @@ static void feedError(UIViewController* owner,NSString* title) {
         self->_loading=NO;[self.refreshControl endRefreshing];
         if(!failed){if(page==0)self->_comments.clear();std::set<anixart::CommentID> seen;for(auto& c:self->_comments)seen.insert(c->id);
             for(auto& c:result)if(c&&!c->is_deleted&&seen.insert(c->id).second)self->_comments.push_back(c);
-            self->_page=page+1;self->_ended=parent||result.empty();[self.tableView reloadData];}
-        UIButton* footer=feedButton(failed?@"Повторить загрузку":(self->_comments.empty()?@"Пока нет комментариев":@"Ещё комментарии"),failed?@"arrow.clockwise":nil);
+            self->_page=page+1;self->_ended=parent||result.empty();[self applyCommentSearch];}
+        UIButton* footer=feedButton(failed?@"Повторить загрузку":(self->_shownComments.empty()?(self->_commentQuery.length?@"Искать дальше":@"Пока нет комментариев"):@"Ещё комментарии"),failed?@"arrow.clockwise":nil);
         footer.frame=CGRectMake(0,0,320,54);footer.enabled=failed||!self->_ended;
         [footer addTarget:self action:@selector(loadPage) forControlEvents:UIControlEventTouchUpInside];
-        self.tableView.tableFooterView=(!failed&&self->_ended&&!self->_comments.empty())?[UIView new]:footer;
+        self.tableView.tableFooterView=(!failed&&self->_ended&&!self->_shownComments.empty())?[UIView new]:footer;
+        if(!failed&&self->_ended&&self->_shownComments.empty()&&self->_commentQuery.length)[footer setTitle:@"Совпадений нет" forState:UIControlStateNormal];
     }];
 }
 -(void)compose { [self composeText:@""]; }
@@ -164,10 +168,29 @@ static void feedError(UIViewController* owner,NSString* title) {
         if(self.view.window)[self presentViewController:error animated:YES completion:nil];
     }];
 }
--(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)section{return _comments.size();}
+-(void)applyCommentSearch {
+    _shownComments.clear();
+    for(auto& comment:_comments) {
+        NSString* author=comment->author?TO_NSSTRING(comment->author->username):@"";
+        NSString* message=comment->is_spoiler?@"":TO_NSSTRING(comment->message);
+        NSString* haystack=[NSString stringWithFormat:@"%@ %@",author,message];
+        if(!_commentQuery.length||[haystack localizedCaseInsensitiveContainsString:_commentQuery])_shownComments.push_back(comment);
+    }
+    [self.tableView reloadData];
+}
+-(void)searchBar:(UISearchBar*)bar textDidChange:(NSString*)text {
+    _commentQuery=[[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] copy];
+    [self applyCommentSearch];
+    if(_ended&&!_shownComments.empty()){self.tableView.tableFooterView=[UIView new];return;}
+    if(_loading)return;
+    UIButton* b=feedButton(_ended?(_commentQuery.length?@"Совпадений нет":@"Пока нет комментариев"):(_commentQuery.length?@"Искать дальше":@"Ещё комментарии"),nil);
+    b.enabled=!_ended;b.frame=CGRectMake(0,0,self.tableView.bounds.size.width,54);[b addTarget:self action:@selector(loadPage) forControlEvents:UIControlEventTouchUpInside];self.tableView.tableFooterView=b;
+}
+-(void)searchBarSearchButtonClicked:(UISearchBar*)bar {[bar resignFirstResponder];}
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)section{return _shownComments.size();}
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)p {
     AniFeedCardCell* c=[t dequeueReusableCellWithIdentifier:@"comment"];if(!c)c=[[AniFeedCardCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"comment"];[c reset];
-    auto item=_comments[p.row];UILabel* name=feedLabel(UIFontTextStyleHeadline,[AppColorProvider textColor],0);name.text=item->author?TO_NSSTRING(item->author->username):@"Комментарий";
+    auto item=_shownComments[p.row];UILabel* name=feedLabel(UIFontTextStyleHeadline,[AppColorProvider textColor],0);name.text=item->author?TO_NSSTRING(item->author->username):@"Комментарий";
     UILabel* date=feedLabel(UIFontTextStyleCaption1,[AppColorProvider textSecondaryColor],0);date.text=feedDate(item->date);
     UILabel* body=feedLabel(UIFontTextStyleBody,[AppColorProvider textColor],0);body.text=item->is_spoiler?@"Спойлер — нажми, чтобы показать":TO_NSSTRING(item->message);
     for(UIView* v in @[name,date,body])[c.stack addArrangedSubview:v];
@@ -182,6 +205,8 @@ static void feedError(UIViewController* owner,NSString* title) {
     anixart::Article::Ptr _article;
 }
 @property(nonatomic,strong) UITextView* content;
+@property(nonatomic) BOOL subscriptionBusy;
+@property(nonatomic,strong) UIButton* subscriptionButton;
 @property(nonatomic,copy) void(^updated)(anixart::Article::Ptr);
 -(instancetype)initWithArticle:(anixart::Article::Ptr)a;
 @end
@@ -191,9 +216,11 @@ static void feedError(UIViewController* owner,NSString* title) {
     [super viewDidLoad];self.title=channelTitle(_article);self.view.backgroundColor=[AppColorProvider backgroundColor];
     _content=[UITextView new];_content.translatesAutoresizingMaskIntoConstraints=NO;_content.editable=NO;_content.selectable=YES;_content.dataDetectorTypes=UIDataDetectorTypeLink;_content.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];_content.adjustsFontForContentSizeCategory=YES;_content.backgroundColor=[AppColorProvider backgroundColor];_content.textColor=[AppColorProvider textColor];_content.textContainerInset=UIEdgeInsetsMake(20,16,24,16);
     UIButton* comments=feedButton(@"Обсуждение",@"bubble.left.and.bubble.right");[comments addTarget:self action:@selector(openComments) forControlEvents:UIControlEventTouchUpInside];comments.translatesAutoresizingMaskIntoConstraints=NO;
-    [self.view addSubview:comments];[self.view addSubview:_content];
-    [NSLayoutConstraint activateConstraints:@[[_content.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],[_content.bottomAnchor constraintEqualToAnchor:comments.topAnchor],[_content.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_content.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[comments.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],[comments.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],[comments.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],[comments.heightAnchor constraintGreaterThanOrEqualToConstant:48]]];
-    [self renderArticle];[self reloadArticle];
+    _subscriptionButton=feedButton(@"Проверка подписки…",@"bell");_subscriptionButton.enabled=NO;[_subscriptionButton addTarget:self action:@selector(toggleSubscription) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView* toolbar=feedStack(@[_subscriptionButton,comments],UILayoutConstraintAxisHorizontal,8);toolbar.distribution=UIStackViewDistributionFillEqually;toolbar.translatesAutoresizingMaskIntoConstraints=NO;
+    [self.view addSubview:toolbar];[self.view addSubview:_content];
+    [NSLayoutConstraint activateConstraints:@[[_content.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],[_content.bottomAnchor constraintEqualToAnchor:toolbar.topAnchor],[_content.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_content.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[toolbar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor],[toolbar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],[toolbar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],[toolbar.heightAnchor constraintGreaterThanOrEqualToConstant:48]]];
+    _subscriptionBusy=YES;[self renderArticle];[self reloadArticle];
 }
 -(void)openComments {[self.navigationController pushViewController:[[AniArticleCommentsController alloc] initWithArticle:_article parent:nullptr] animated:YES];}
 -(void)renderArticle {
@@ -204,25 +231,61 @@ static void feedError(UIViewController* owner,NSString* title) {
 -(void)reloadArticle {
     auto idValue=_article->id;__block anixart::Article::Ptr result;
     [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){result=api->articles().get_article(idValue);return !result;} completion:^(BOOL failed){
-        if(!failed){self->_article=result;self.title=channelTitle(result);[self renderArticle];if(self.updated)self.updated(result);}
+        self.subscriptionBusy=NO;
+        if(!failed){self->_article=result;self.title=channelTitle(result);if(self.updated)self.updated(result);}
+        [self renderArticle];[self verifySubscription];
     }];
 }
 -(void)updateSubscription {
-    if(!_article||!_article->channel)return;
-    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:_article->channel->is_subscribed?@"Отписаться":@"Подписаться" style:UIBarButtonItemStylePlain target:self action:@selector(toggleSubscription)];
+    BOOL available=_article&&_article->channel&&!_article->channel->is_deleted&&!_article->channel->is_blocked;
+    _subscriptionButton.hidden=!available;_subscriptionButton.enabled=available&&!_subscriptionBusy;
+    [_subscriptionButton setTitle:_subscriptionBusy?@"Проверка…":(available&&_article->channel->is_subscribed?@"Отписаться":@"Подписаться") forState:UIControlStateNormal];
+    _subscriptionButton.accessibilityHint=@"Подписка на канал публикаций";
+}
+-(void)verifySubscription {
+    if(_subscriptionBusy||!_article||!_article->channel)return;
+    const auto channelID=_article->channel->id;_subscriptionBusy=YES;[self updateSubscription];
+    __block anixart::Channel::Ptr actual;
+    [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){actual=api->articles().get_channel(channelID);return !actual;} completion:^(BOOL failed){
+        self.subscriptionBusy=NO;
+        if(!failed&&self->_article&&self->_article->channel&&self->_article->channel->id==channelID){self->_article->channel=actual;if(self.updated)self.updated(self->_article);}
+        [self updateSubscription];
+    }];
 }
 -(void)toggleSubscription {
-    if(!_article||!_article->channel)return;
-    auto channel=_article->channel->id;BOOL wasSubscribed=_article->channel->is_subscribed;self.navigationItem.rightBarButtonItem.enabled=NO;
-    [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){if(wasSubscribed)api->articles().unsubscribe_to_channel(channel);else api->articles().subscribe_to_channel(channel);return NO;} completion:^(BOOL failed){
-        self.navigationItem.rightBarButtonItem.enabled=YES;
-        if(!failed){self->_article->channel->is_subscribed=!wasSubscribed;[self updateSubscription];if(self.updated)self.updated(self->_article);}
-        else feedError(self,@"Не удалось изменить подписку");
+    if(_subscriptionBusy||!_article||!_article->channel)return;
+    const auto channelID=_article->channel->id;const BOOL desired=!_article->channel->is_subscribed;
+    _subscriptionBusy=YES;[self updateSubscription];
+    __block BOOL accepted=NO;__block anixart::Channel::Ptr confirmed;
+    [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){
+        // Read actual state before mutation: feed article may contain stale metadata.
+        auto current=api->articles().get_channel(channelID);
+        if(!current)return YES;
+        if(current->is_subscribed!=desired){
+            try {if(desired)api->articles().subscribe_to_channel(channelID);else api->articles().unsubscribe_to_channel(channelID);}
+            catch(const std::exception&) {
+                // Already subscribed/unsubscribed can be a stale race; confirm below.
+            }
+        }
+        confirmed=api->articles().get_channel(channelID);
+        accepted=confirmed&&confirmed->is_subscribed==desired;
+        return !accepted;
+    } completion:^(BOOL failed){
+        self.subscriptionBusy=NO;
+        if(confirmed&&self->_article&&self->_article->channel&&self->_article->channel->id==channelID){self->_article->channel=confirmed;if(self.updated)self.updated(self->_article);}
+        [self updateSubscription];
+        if(failed||!accepted)feedError(self,@"Сервер не подтвердил подписку");
     }];
 }
 @end
-@interface AniFeedViewController () {
+@interface AniFeedViewController () <UISearchBarDelegate> {
     std::vector<anixart::Article::Ptr> _articles,_filtered;
+    std::vector<anixart::Channel::Ptr> _channels,_filteredChannels;
+    anixart::Channel::Ptr _channel;
+    int32_t _subPage;
+    BOOL _subLoading,_subEnded,_subFailed;
+    NSInteger _searchBudget;
+    UISearchBar* _feedQuery;
     NSString* _filterQuery;
     int32_t _page;
     BOOL _loading,_ended,_failed,_subscribedOnly;
@@ -233,17 +296,20 @@ static void feedError(UIViewController* owner,NSString* title) {
 @end
 @implementation AniFeedViewController
 -(instancetype)init{return [super initWithStyle:UITableViewStylePlain];}
+-(instancetype)initWithChannel:(anixart::Channel::Ptr)channel {self=[self init];if(self)_channel=channel;return self;}
 -(void)viewDidLoad {
-    [super viewDidLoad];self.title=@"Лента";self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.separatorStyle=UITableViewCellSeparatorStyleNone;self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=220;
+    [super viewDidLoad];self.title=_channel?TO_NSSTRING(_channel->title):@"Лента";self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.separatorStyle=UITableViewCellSeparatorStyleNone;self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=220;
     if(@available(iOS 15.0,*))self.tableView.sectionHeaderTopPadding=0;
     UIView* header=[[UIView alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,140)];
     UIButton* telegram=AniTelegramChannelButton();
     _scope=[[UISegmentedControl alloc] initWithItems:@[@"Все записи",@"Подписки"]];_scope.selectedSegmentIndex=0;
     _scope.selectedSegmentTintColor=AniGlassSelectionColor();[_scope addTarget:self action:@selector(scopeChanged) forControlEvents:UIControlEventValueChanged];
-    _scope.accessibilityHint=@"Фильтр загруженных публикаций";
+    _scope.accessibilityHint=@"Все публикации или список каналов, на которые ты подписан";
     _summary=feedLabel(UIFontTextStyleCaption1,[AppColorProvider textSecondaryColor],0);
-    _headerStack=feedStack(@[telegram,_scope,_summary],UILayoutConstraintAxisVertical,9);_headerStack.translatesAutoresizingMaskIntoConstraints=NO;[header addSubview:_headerStack];
-    [NSLayoutConstraint activateConstraints:@[[_headerStack.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:14],[_headerStack.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-14],[_headerStack.topAnchor constraintEqualToAnchor:header.topAnchor constant:10],[_headerStack.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8],[_scope.heightAnchor constraintGreaterThanOrEqualToConstant:34]]];
+    _feedQuery=[UISearchBar new];_feedQuery.delegate=self;_feedQuery.placeholder=@"Поиск публикаций";_feedQuery.searchBarStyle=UISearchBarStyleMinimal;_feedQuery.autocapitalizationType=UITextAutocapitalizationTypeNone;_feedQuery.text=_filterQuery;
+    _headerStack=feedStack(@[telegram,_scope,_feedQuery,_summary],UILayoutConstraintAxisVertical,9);if(_channel){telegram.hidden=YES;_scope.hidden=YES;}
+    self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;_headerStack.translatesAutoresizingMaskIntoConstraints=NO;[header addSubview:_headerStack];
+    [NSLayoutConstraint activateConstraints:@[[_headerStack.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:14],[_headerStack.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-14],[_headerStack.topAnchor constraintEqualToAnchor:header.topAnchor constant:10],[_headerStack.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8]]];if(!_channel)[_scope.heightAnchor constraintGreaterThanOrEqualToConstant:34].active=YES;[_feedQuery.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;
     self.tableView.tableHeaderView=header;
     self.refreshControl=[UIRefreshControl new];[self.refreshControl addTarget:self action:@selector(refreshFeed) forControlEvents:UIControlEventValueChanged];[self refreshFeed];
 }
@@ -257,43 +323,99 @@ static void feedError(UIViewController* owner,NSString* title) {
     CGFloat height=ceil([_headerStack systemLayoutSizeFittingSize:CGSizeMake(width-28,UILayoutFittingCompressedSize.height) withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height)+18;
     if(fabs(header.frame.size.height-height)>1||fabs(header.frame.size.width-width)>1){header.frame=CGRectMake(0,0,width,height);self.tableView.tableHeaderView=header;}
 }
--(void)scopeChanged {_subscribedOnly=_scope.selectedSegmentIndex==1;[self applyFilter];}
--(void)setFilterQuery:(NSString*)query {_filterQuery=[[query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] copy];if(self.isViewLoaded)[self applyFilter];}
+-(void)scopeChanged {
+    _subscribedOnly=_scope.selectedSegmentIndex==1;_feedQuery.placeholder=_subscribedOnly?@"Поиск в подписках":@"Поиск публикаций";
+    [self setFilterQuery:@""];
+    if(_subscribedOnly&&!_subLoading){_subPage=0;_subEnded=NO;_subFailed=NO;[self loadSubscriptions];}
+}
+-(void)searchBar:(UISearchBar*)searchBar textDidChange:(NSString*)text {[self setFilterQuery:text];}
+-(void)searchBarSearchButtonClicked:(UISearchBar*)searchBar {[searchBar resignFirstResponder];}
+-(void)setFilterQuery:(NSString*)query {
+    NSString* normalized=[[query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] copy];
+    if(![_filterQuery isEqualToString:normalized?:@""])_searchBudget=6;
+    _filterQuery=normalized;
+    if(self.isViewLoaded){
+        if(![_feedQuery.text isEqualToString:query?:@""])_feedQuery.text=query;
+        [self applyFilter];[self continueSearchIfNeeded];
+    }
+}
+-(void)continueSearchIfNeeded {
+    if(!_filterQuery.length||_searchBudget<=0)return;
+    if(_subscribedOnly){
+        if(_subLoading||_subFailed||_subEnded||!_filteredChannels.empty())return;
+        --_searchBudget;[self loadSubscriptions];
+    }else{
+        if(_loading||_failed||_ended||!_filtered.empty())return;
+        --_searchBudget;[self loadPage];
+    }
+}
+-(void)loadSubscriptions {
+    if(_subLoading||_subEnded)return;_subLoading=YES;_subFailed=NO;int page=_subPage;[self updateFooter];
+    __block std::vector<anixart::Channel::Ptr> results;
+    [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){results=api->articles().get_my_subscriptions(page)->get();return NO;} completion:^(BOOL failed){
+        self->_subLoading=NO;self->_subFailed=failed;[self.refreshControl endRefreshing];
+        if(!failed){
+            if(page==0)self->_channels.clear();
+            std::set<anixart::ChannelID> seen;for(auto& channel:self->_channels)seen.insert(channel->id);
+            size_t distinct=0;for(auto& channel:results)if(channel&&seen.insert(channel->id).second){++distinct;if(!channel->is_deleted)self->_channels.push_back(channel);}
+            self->_subEnded=results.empty()||distinct==0;self->_subPage=page+1;
+        }
+        [self applyFilter];[self continueSearchIfNeeded];
+    }];
+}
+-(void)loadCurrentPage {if(_subscribedOnly)[self loadSubscriptions];else [self loadPage];}
+-(void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if(_subscribedOnly&&!_subLoading){_subPage=0;_subEnded=NO;_subFailed=NO;[self loadSubscriptions];}
+}
 -(void)applyFilter {
-    _filtered.clear();
+    _filtered.clear();_filteredChannels.clear();
+    if(_subscribedOnly){
+        for(auto& channel:_channels){
+            NSString* haystack=[NSString stringWithFormat:@"%@ %@",TO_NSSTRING(channel->title),TO_NSSTRING(channel->description)];
+            if(!_filterQuery.length||[haystack localizedCaseInsensitiveContainsString:_filterQuery])_filteredChannels.push_back(channel);
+        }
+        _summary.text=[NSString stringWithFormat:@"Каналы · %lu",(unsigned long)_filteredChannels.size()];
+        [self.tableView reloadData];[self updateFooter];[self fitHeader];return;
+    }
     for(auto& a:_articles){
-        if(_subscribedOnly&&(!a->channel||!a->channel->is_subscribed))continue;
         NSString* haystack=[NSString stringWithFormat:@"%@ %@ %@",channelTitle(a),feedAuthor(a),articleBody(a)];
         if(!_filterQuery.length||[haystack localizedCaseInsensitiveContainsString:_filterQuery])_filtered.push_back(a);
     }
-    _summary.text=(_subscribedOnly||_filterQuery.length)?[NSString stringWithFormat:@"Среди загруженных · %lu",(unsigned long)_filtered.size()]:@"Свежие публикации";
+    _summary.text=_filterQuery.length?[NSString stringWithFormat:@"«%@» · Найдено: %lu%@",_filterQuery,(unsigned long)_filtered.size(),_ended?@"":@" · По загруженным записям"]:@"Свежие публикации";
     [self.tableView reloadData];[self updateFooter];[self fitHeader];
 }
 -(void)updateFooter {
+    BOOL loading=_subscribedOnly?_subLoading:_loading,failed=_subscribedOnly?_subFailed:_failed,ended=_subscribedOnly?_subEnded:_ended;
+    BOOL empty=_subscribedOnly?_filteredChannels.empty():_filtered.empty();
     NSString* state=nil;
-    if(_loading)state=@"Загрузка публикаций…";
-    else if(_failed)state=@"Не удалось загрузить. Повторить";
-    else if(!_ended)state=_filtered.empty()?@"Поискать в следующих записях":@"Загрузить ещё";
-    else if(_filtered.empty())state=_filterQuery.length?@"Совпадений нет":(_subscribedOnly?@"Нет публикаций из подписок":@"Пока нет записей");
+    if(loading)state=_filterQuery.length?@"Ищем дальше…":@"Загрузка…";
+    else if(failed)state=@"Не удалось загрузить. Повторить";
+    else if(!ended)state=_filterQuery.length?@"Искать дальше":@"Загрузить ещё";
+    else if(empty)state=_filterQuery.length?@"Совпадений нет":(_subscribedOnly?@"У тебя пока нет подписок":@"Пока нет записей");
     if(!state.length){self.tableView.tableFooterView=[UIView new];return;}
-    UIButton* b=feedButton(state,_failed?@"arrow.clockwise":nil);
+    UIButton* b=feedButton(state,failed?@"arrow.clockwise":nil);
     b.titleLabel.numberOfLines=0;b.titleLabel.textAlignment=NSTextAlignmentCenter;b.frame=CGRectMake(0,0,self.tableView.bounds.size.width,60);
-    b.enabled=!_loading&&(_failed||!_ended);[b addTarget:self action:@selector(loadPage) forControlEvents:UIControlEventTouchUpInside];self.tableView.tableFooterView=b;
+    b.enabled=!loading&&(failed||!ended);[b addTarget:self action:@selector(loadCurrentPage) forControlEvents:UIControlEventTouchUpInside];self.tableView.tableFooterView=b;
 }
--(void)refreshFeed {if(_loading){[self.refreshControl endRefreshing];return;}_page=0;_ended=NO;_failed=NO;[self loadPage];}
+-(void)refreshFeed {
+    if(_subscribedOnly){if(_subLoading){[self.refreshControl endRefreshing];return;}_subPage=0;_subEnded=NO;_subFailed=NO;[self loadSubscriptions];return;}
+    if(_loading){[self.refreshControl endRefreshing];return;}_page=0;_ended=NO;_failed=NO;[self loadPage];
+}
 -(void)loadPage {
     if(_loading||_ended)return;_loading=YES;_failed=NO;int page=_page;[self updateFooter];
     __block std::vector<anixart::Article::Ptr> results;
-    [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){results=api->articles().get_latest_articles(page)->get();return NO;} completion:^(BOOL failed){
+    const auto channel=_channel;
+    [[LibanixartApi sharedInstance] asyncCall:^BOOL(anixart::Api* api){if(channel){anixart::requests::ArticlesFilterRequest request{};request.channel_id=channel->id;request.date_filter=anixart::requests::ArticlesFilterRequest::DateFilter::AllTime;results=api->articles().get_articles(request,page)->get();}else results=api->articles().get_latest_articles(page)->get();return NO;} completion:^(BOOL failed){
         self->_loading=NO;[self.refreshControl endRefreshing];self->_failed=failed;
         if(failed){[self updateFooter];return;}
         if(page==0)self->_articles.clear();
         std::set<anixart::ArticleID> seen;for(auto& a:self->_articles)seen.insert(a->id);
         size_t distinct=0;for(auto& a:results)if(a&&seen.insert(a->id).second){distinct++;if(!a->is_deleted)self->_articles.push_back(a);}
-        self->_ended=results.empty()||distinct==0;self->_page=page+1;[self applyFilter];
+        self->_ended=results.empty()||distinct==0;self->_page=page+1;[self applyFilter];[self continueSearchIfNeeded];
     }];
 }
--(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return _filtered.size();}
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return _subscribedOnly?_filteredChannels.size():_filtered.size();}
 -(void)openArticle:(anixart::Article::Ptr)a {
     AniArticleViewController* screen=[[AniArticleViewController alloc] initWithArticle:a];
     __weak typeof(self) weakSelf=self;
@@ -308,6 +430,15 @@ static void feedError(UIViewController* owner,NSString* title) {
 }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)p {
     AniFeedCardCell* c=[t dequeueReusableCellWithIdentifier:@"article"];if(!c)c=[[AniFeedCardCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"article"];[c reset];
+    if(_subscribedOnly){
+        auto channel=_filteredChannels[p.row];
+        UILabel* title=feedLabel(UIFontTextStyleTitle3,[AppColorProvider textColor],0);title.text=TO_NSSTRING(channel->title);
+        UILabel* detail=feedLabel(UIFontTextStyleCaption1,[AppColorProvider textSecondaryColor],0);detail.text=[NSString stringWithFormat:@"%d подписчиков",channel->subscriber_count];
+        UILabel* body=feedLabel(UIFontTextStyleBody,[AppColorProvider textSecondaryColor],3);body.text=plain(TO_NSSTRING(channel->description));
+        [c.stack addArrangedSubview:title];[c.stack addArrangedSubview:detail];if(body.text.length)[c.stack addArrangedSubview:body];
+        UIButton* open=feedButton(@"Открыть канал",@"arrow.right");
+        __weak typeof(self) weakSelf=self;[open addAction:[UIAction actionWithHandler:^(__kindof UIAction* ac){[weakSelf.navigationController pushViewController:[[AniFeedViewController alloc] initWithChannel:channel] animated:YES];}] forControlEvents:UIControlEventTouchUpInside];[c.stack addArrangedSubview:open];return c;
+    }
     auto a=_filtered[p.row];NSArray<NSString*>* preview=feedPreview(a);
     UILabel* name=feedLabel(UIFontTextStyleHeadline,[AppColorProvider textColor],2);name.text=channelTitle(a);
     UILabel* meta=feedLabel(UIFontTextStyleCaption1,[AppColorProvider textSecondaryColor],2);meta.text=feedAuthor(a);
@@ -343,8 +474,10 @@ static void feedError(UIViewController* owner,NSString* title) {
     [comments addAction:[UIAction actionWithHandler:^(__kindof UIAction* ac){[weakSelf.navigationController pushViewController:[[AniArticleCommentsController alloc] initWithArticle:a parent:nullptr] animated:YES];}] forControlEvents:UIControlEventTouchUpInside];
     return c;
 }
--(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)p {if(p.row>=0&&(size_t)p.row<_filtered.size())[self openArticle:_filtered[p.row]];}
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)p {if(_subscribedOnly){if(p.row>=0&&(size_t)p.row<_filteredChannels.size())[self.navigationController pushViewController:[[AniFeedViewController alloc] initWithChannel:_filteredChannels[p.row]] animated:YES];}else if(p.row>=0&&(size_t)p.row<_filtered.size())[self openArticle:_filtered[p.row]];}
 -(void)tableView:(UITableView*)t willDisplayCell:(UITableViewCell*)c forRowAtIndexPath:(NSIndexPath*)p {
-    if(!_filterQuery.length&&!_subscribedOnly&&!_loading&&!_failed&&!_ended&&(size_t)(p.row+2)>=_filtered.size())[self loadPage];
+    if(_filterQuery.length)return;
+    if(_subscribedOnly){if(!_subLoading&&!_subFailed&&!_subEnded&&(size_t)(p.row+2)>=_filteredChannels.size())[self loadSubscriptions];}
+    else if(!_loading&&!_failed&&!_ended&&(size_t)(p.row+2)>=_filtered.size())[self loadPage];
 }
 @end

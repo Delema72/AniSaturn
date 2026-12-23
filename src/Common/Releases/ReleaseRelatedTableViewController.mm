@@ -98,6 +98,13 @@
 }
 
 -(void)setupLayout {
+    // The embedded table must expose its enclosing themed section instead of UIKit's default black cell.
+    self.backgroundColor = UIColor.clearColor;
+    self.contentView.backgroundColor = UIColor.clearColor;
+    UIView* highlight = [UIView new];
+    highlight.backgroundColor = [AppColorProvider foregroundColor2];
+    highlight.layer.cornerRadius = 12;
+    self.selectedBackgroundView = highlight;
     _image_view.backgroundColor = [AppColorProvider foregroundColor1];
     _title_label.textColor = [AppColorProvider textColor];
     _year_label.textColor = [AppColorProvider textSecondaryColor];
@@ -126,6 +133,10 @@
 @implementation ReleaseRelatedTableViewController
 
 -(void)tableViewDidLoad {
+    [super tableViewDidLoad];
+    self.tableView.backgroundColor = self.is_container_view_controller ? UIColor.clearColor : [AppColorProvider foregroundColor1];
+    self.tableView.backgroundView = nil;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     [self.tableView registerClass:ReleaseRelatedTableViewCell.class forCellReuseIdentifier:[ReleaseRelatedTableViewCell getIdentifier]];
 }
 

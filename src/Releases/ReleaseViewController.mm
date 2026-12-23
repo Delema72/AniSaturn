@@ -641,7 +641,9 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
 }
 
 -(void)setupLayout {
-    self.backgroundColor = [AppColorProvider backgroundColor];
+    self.backgroundColor = UIColor.clearColor;
+    _videos_collection_view.backgroundColor = UIColor.clearColor;
+    _videos_collection_view.backgroundView = nil;
 }
 
 -(void)setRelease:(anixart::Release::Ptr)release {
@@ -768,7 +770,9 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     ]];
 }
 -(void)setupLayout {
-    self.backgroundColor = [AppColorProvider backgroundColor];
+    self.backgroundColor = UIColor.clearColor;
+    _previews_collection_view.backgroundColor = UIColor.clearColor;
+    _previews_collection_view.backgroundView = nil;
 }
 
 -(void)setRelease:(anixart::Release::Ptr)release {
