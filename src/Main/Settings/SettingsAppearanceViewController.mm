@@ -9,13 +9,13 @@
 @implementation SettingsAppearanceViewController
 -(void)viewDidLoad{
  [super viewDidLoad];[NSUserDefaults.standardUserDefaults registerDefaults:@{@"ani.bookmarks.default":@2}];self.title=@"Внешний вид";self.view.backgroundColor=[AppColorProvider backgroundColor];_settings=[[AppDataController sharedInstance] getSettingsController];
- _table=[[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];_table.translatesAutoresizingMaskIntoConstraints=NO;_table.dataSource=self;_table.delegate=self;_table.backgroundColor=[AppColorProvider backgroundColor];[self.view addSubview:_table];
+ _table=[[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];_table.translatesAutoresizingMaskIntoConstraints=NO;_table.dataSource=self;_table.delegate=self;_table.backgroundColor=[AppColorProvider backgroundColor];_table.separatorColor=[[AppColorProvider textShyColor] colorWithAlphaComponent:.15];_table.rowHeight=UITableViewAutomaticDimension;_table.estimatedRowHeight=56;[self.view addSubview:_table];
  [NSLayoutConstraint activateConstraints:@[[_table.topAnchor constraintEqualToAnchor:self.view.topAnchor],[_table.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],[_table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]]];
 }
 -(NSInteger)numberOfSectionsInTableView:(UITableView*)t{return 3;}
--(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return s==0?2:(s==1?4:2);}
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return s==0?2:(s==1?4:3);}
 -(NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s{return @[@"Тема",@"Интерфейс",@"Особые эффекты"][s];}
--(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{if(s==2)return @"Зимнее оформление включается автоматически в праздничный период. Эффекты можно отключить в любое время.";return nil;}
+-(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{if(s==2)return @"Зимнее оформление включается автоматически в праздничный период. Стекло становится непрозрачным при снижении прозрачности в приложении или настройках iOS.";return nil;}
 -(NSInteger)themeIndex{
  if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"])return 3;
  if([NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.power"])return 4;
@@ -24,13 +24,13 @@
 -(NSArray*)themes{return @[@"Как в системе",@"Светлая",@"Тёмная",@"Глубокий чёрный",@"Энергосбережение"];}
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
  UITableViewCell* c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];c.textLabel.textColor=[AppColorProvider textColor];c.detailTextLabel.textColor=[AppColorProvider textSecondaryColor];c.backgroundColor=[AppColorProvider foregroundColor1];c.textLabel.numberOfLines=0;
- NSArray* labels=i.section==0?@[@"Тема оформления",@"Вид релизов"]:i.section==1?@[@"Компактное меню",@"Вкладка на главной",@"Вкладка в закладках",@"Плавные анимации"]:@[@"Новогодний снег",@"Режим экономии ресурсов"];
+ NSArray* labels=i.section==0?@[@"Тема оформления",@"Вид релизов"]:i.section==1?@[@"Компактное меню",@"Вкладка на главной",@"Вкладка в закладках",@"Плавные анимации"]:@[@"Зимнее оформление и снег",@"Режим экономии ресурсов",@"Сниженная прозрачность"];
  c.textLabel.text=labels[i.row];
  if(i.section==0&&i.row==0){c.detailTextLabel.text=[self themes][[self themeIndex]];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
  else if(i.section==0){c.detailTextLabel.text=[_settings getMainDisplayStyle]==app_settings::Appearance::DisplayStyle::Cards?@"Карточки":@"Список";c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
  else if(i.section==1&&(i.row==1||i.row==2)){NSArray* tabs=[self tabsForRow:i.row];NSString* key=i.row==1?@"ani.home.default":@"ani.bookmarks.default";NSInteger n=[NSUserDefaults.standardUserDefaults integerForKey:key];c.detailTextLabel.text=tabs[MAX(0,MIN(n,(NSInteger)tabs.count-1))];c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}
  else {
-    NSString* key=i.section==1?(i.row==0?@"ani.design.compact":@"ani.design.reduce"):(i.row==0?@"ani.design.winter":@"ani.design.reduce");
+    NSString* key=i.section==1?(i.row==0?@"ani.design.compact":@"ani.design.reduce"):(i.row==0?@"ani.design.winter":(i.row==1?@"ani.design.reduce":@"ani.design.opaque"));
     UISwitch* sw=[UISwitch new];sw.accessibilityIdentifier=key;sw.onTintColor=[AppColorProvider primaryColor];sw.on=[key isEqualToString:@"ani.design.winter"]?AniWinterEnabled():[NSUserDefaults.standardUserDefaults boolForKey:key];if(i.section==1&&i.row==3){sw.on=!sw.on;sw.tag=1;}[sw addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;c.selectionStyle=UITableViewCellSelectionStyleNone;
  }
  return c;

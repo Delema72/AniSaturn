@@ -55,7 +55,7 @@ static const CGFloat RATING_BADGE_HEIGHT = 28;
 
 -(void)setup {
     _image_view = [LoadableImageView new];
-    _image_view.layer.cornerRadius = 12;
+    _image_view.layer.cornerRadius = 19;_image_view.layer.cornerCurve=kCACornerCurveContinuous;
     _image_view.clipsToBounds = YES;
     _image_view.contentMode = UIViewContentModeScaleAspectFill;
     _image_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(10, 0, 10, 0);
@@ -113,7 +113,7 @@ static const CGFloat RATING_BADGE_HEIGHT = 28;
 }
 
 -(void)setupLayout {
-    self.backgroundColor=[UIColor clearColor];self.contentView.backgroundColor=[AppColorProvider foregroundColor1];self.contentView.layer.cornerRadius=18;self.contentView.clipsToBounds=YES;self.selectionStyle=UITableViewCellSelectionStyleNone;
+    self.backgroundColor=[UIColor clearColor];AniStyleCard(self.contentView,24);self.selectionStyle=UITableViewCellSelectionStyleNone;
     _image_view.backgroundColor = [AppColorProvider foregroundColor2];
     _title_label.textColor = [AppColorProvider textColor];
     _description_label.textColor = [AppColorProvider textSecondaryColor];
@@ -122,7 +122,7 @@ static const CGFloat RATING_BADGE_HEIGHT = 28;
     _rating_label.backgroundColor = [UIColor systemGrayColor];
 }
 
--(void)layoutSubviews{[super layoutSubviews];self.contentView.frame=CGRectInset(self.bounds,12,5);}
+-(void)layoutSubviews{[super layoutSubviews];self.contentView.frame=CGRectInset(self.bounds,13,6);}
 -(void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated{
     [super setHighlighted:highlighted animated:animated];void(^change)(void)=^{self.contentView.transform=highlighted?CGAffineTransformMakeScale(.98,.98):CGAffineTransformIdentity;};
     if(animated&&AniAnimationsEnabled())[UIView animateWithDuration:.18 animations:change];else change();

@@ -9,6 +9,7 @@
 #import "SettingsViewController.h"
 #import "LibanixartApi.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 #import "StringCvt.h"
 #import "SettingsProfileViewController.h"
 #import "CustomTableViewCells.h"
@@ -65,6 +66,8 @@
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
     _content_table_view.backgroundColor = [AppColorProvider backgroundColor];
+    _content_table_view.separatorColor=[[AppColorProvider textShyColor] colorWithAlphaComponent:.15];
+    self.navigationItem.largeTitleDisplayMode=UINavigationItemLargeTitleDisplayModeNever;
 }
 
 -(NSInteger)numberOfSectionsInTableView:(UITableView *)table_view {
@@ -84,7 +87,7 @@
     return 0;
 }
 -(CGFloat)tableView:(UITableView *)table_view heightForRowAtIndexPath:(NSIndexPath *)index_path {
-    return 50;
+    return 62;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     switch (section) {
@@ -102,7 +105,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.profile.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"person.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemRedColor]];
+            [cell setImage:[UIImage systemImageNamed:@"person.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
         if (row == 1) {
@@ -110,7 +113,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.privacy_and_security.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"lock.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemGrayColor]];
+            [cell setImage:[UIImage systemImageNamed:@"lock.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
     }
@@ -120,7 +123,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.appearance.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"eye.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemIndigoColor]];
+            [cell setImage:[UIImage systemImageNamed:@"eye.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
         if (row == 1) {
@@ -128,7 +131,7 @@
             
             [cell setName:@"Заявки и друзья"];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"bell.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemPurpleColor]];
+            [cell setImage:[UIImage systemImageNamed:@"bell.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
         if (row == 2) {
@@ -136,7 +139,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.data_control.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"externaldrive.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemGreenColor]];
+            [cell setImage:[UIImage systemImageNamed:@"externaldrive.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
         if (row == 3) {
@@ -144,7 +147,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.playback.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"arrowtriangle.right.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemBlueColor]];
+            [cell setImage:[UIImage systemImageNamed:@"arrowtriangle.right.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
     }
@@ -166,7 +169,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.help.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"questionmark"] tintColor:[UIColor whiteColor] color:[UIColor systemGrayColor]];
+            [cell setImage:[UIImage systemImageNamed:@"questionmark"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
         if (row == 1) {
@@ -174,7 +177,7 @@
             
             [cell setName:NSLocalizedString(@"app.settings.rules.name", "")];
             [cell setContent:nil];
-            [cell setImage:[UIImage systemImageNamed:@"shield.fill"] tintColor:[UIColor whiteColor] color:[UIColor systemPinkColor]];
+            [cell setImage:[UIImage systemImageNamed:@"shield.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
         }
     }

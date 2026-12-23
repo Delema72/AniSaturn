@@ -22,6 +22,7 @@
 #import "ReleasesViewController.h"
 #import "ReleaseViewController.h"
 #import <QuartzCore/QuartzCore.h>
+#include <cmath>
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
 #import "AniDesign.h"
@@ -88,6 +89,14 @@
 // Own the visuals and touch regions instead of trying to resize UIKit's
 // private tab-bar buttons. UIKit still owns child-controller lifecycle and
 // the system tab bar's safe-area reservation.
+@interface AniFloatingMenuHost : UIView
+@end
+@implementation AniFloatingMenuHost
+-(BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event{
+    for(UIView* sub in self.subviews)if(!sub.hidden&&sub.userInteractionEnabled&&CGRectContainsPoint(sub.frame,point))return YES;
+    return NO;
+}
+@end
 @interface AniMenuButton : UIButton
 @property(nonatomic,strong) UIImageView* glyph;
 @property(nonatomic,strong) UILabel* caption;
@@ -109,8 +118,11 @@
 @property(nonatomic,strong) AniFeedViewController* feedController;
 @property(nonatomic,strong) UIViewController* searchAction;
 @property(nonatomic,strong) UIView* floatingMenu;
-@property(nonatomic,strong) UIVisualEffectView* menuBackground;
-@property(nonatomic,strong) UIVisualEffectView* searchBackground;
+@property(nonatomic,strong) AniGlassView* menuBackground;
+@property(nonatomic,strong) AniGlassView* searchBackground;
+@property(nonatomic,strong) UIImageView* menuSnowmark;
+@property(nonatomic,strong) CAGradientLayer* frostEdge;
+@property(nonatomic) BOOL menuVisible;
 @property(nonatomic,strong) UIView* activePill;
 @property(nonatomic,strong) NSArray<AniMenuButton*>* menuButtons;
 @property(nonatomic,strong) UIButton* floatingSearch;
@@ -247,6 +259,7 @@
     [self setupLayout];
     self.delegate=self;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDesignChanged:) name:@"AnideluxDesignChanged" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onDesignChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [self loadAvatar];
 }
 
@@ -340,21 +353,26 @@
 }
 -(UIColor*)pillTint {
     return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* trait){
-        return trait.userInterfaceStyle==UIUserInterfaceStyleDark?
-          [UIColor colorWithRed:.31 green:.27 blue:.37 alpha:1]:
-          [UIColor colorWithRed:.89 green:.85 blue:.96 alpha:1];
+        if(AniWinterEnabled())return trait.userInterfaceStyle==UIUserInterfaceStyleDark?
+          [UIColor colorWithRed:.28 green:.34 blue:.43 alpha:.96]:
+          [UIColor colorWithRed:.80 green:.87 blue:.96 alpha:.95];
+        return AniGlassSelectionColor();
     }];
 }
 -(void)setupFloatingMenu {
     if(_floatingMenu)return;
-    _floatingMenu=[UIView new];_floatingMenu.backgroundColor=UIColor.clearColor;
-    _floatingMenu.accessibilityViewIsModal=NO;
-    [self.tabBar addSubview:_floatingMenu];
-    _menuBackground=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
-    _menuBackground.layer.cornerRadius=25;_menuBackground.layer.cornerCurve=kCACornerCurveContinuous;_menuBackground.clipsToBounds=YES;
+    _floatingMenu=[AniFloatingMenuHost new];_floatingMenu.backgroundColor=UIColor.clearColor;
+    _floatingMenu.accessibilityViewIsModal=NO;_floatingMenu.isAccessibilityElement=NO;
+    // A real overlay anchored to the viewport, not a reskinned 49-point tabBar.
+    [self.view addSubview:_floatingMenu];
+    _menuBackground=[[AniGlassView alloc] initWithInteractive:NO];
     [_floatingMenu addSubview:_menuBackground];
     _activePill=[UIView new];_activePill.backgroundColor=[self pillTint];_activePill.layer.cornerCurve=kCACornerCurveContinuous;
-    _activePill.userInteractionEnabled=NO;_activePill.isAccessibilityElement=NO;[_menuBackground.contentView addSubview:_activePill];
+    _activePill.userInteractionEnabled=NO;_activePill.isAccessibilityElement=NO;_activePill.clipsToBounds=YES;
+    [_menuBackground.contentView addSubview:_activePill];
+    // A lightweight frost gradient on the selected highlight is smooth while springing.
+    _frostEdge=[CAGradientLayer layer];_frostEdge.colors=@[(id)[UIColor colorWithWhite:1 alpha:.29].CGColor,(id)[UIColor colorWithWhite:1 alpha:.06].CGColor,(id)UIColor.clearColor.CGColor];_frostEdge.locations=@[@0,@.35,@1];
+    [_activePill.layer insertSublayer:_frostEdge atIndex:0];
     NSArray<NSString*>* labels=@[@"Главная",@"Обзор",@"Закладки",@"Лента"];
     NSMutableArray<AniMenuButton*>* buttons=[NSMutableArray arrayWithCapacity:4];
     for(NSInteger n=0;n<4;n++){
@@ -363,13 +381,17 @@
         [_menuBackground.contentView addSubview:b];[buttons addObject:b];
     }
     _menuButtons=[buttons copy];
-    _searchBackground=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    _searchBackground=[[AniGlassView alloc] initWithInteractive:YES];
     _searchBackground.clipsToBounds=YES;[_floatingMenu addSubview:_searchBackground];
     _floatingSearch=[UIButton buttonWithType:UIButtonTypeSystem];
     [_floatingSearch setImage:[UIImage systemImageNamed:@"magnifyingglass" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     _floatingSearch.accessibilityLabel=@"Поиск";[_floatingSearch addTarget:self action:@selector(floatingSearchTapped:) forControlEvents:UIControlEventTouchUpInside];
     [_searchBackground.contentView addSubview:_floatingSearch];
-    self.tabBar.accessibilityElements=[_menuButtons arrayByAddingObject:_floatingSearch];
+    _menuSnowmark=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"snowflake" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightMedium]]];
+    _menuSnowmark.tintColor=[UIColor colorWithRed:.85 green:.93 blue:1 alpha:.9];_menuSnowmark.contentMode=UIViewContentModeScaleAspectFit;
+    _menuSnowmark.userInteractionEnabled=NO;_menuSnowmark.isAccessibilityElement=NO;[_menuBackground.contentView addSubview:_menuSnowmark];
+    _floatingMenu.accessibilityElements=[_menuButtons arrayByAddingObject:_floatingSearch];
+    self.tabBar.accessibilityElementsHidden=YES;self.tabBar.userInteractionEnabled=NO;self.tabBar.alpha=0;
     _visualSelection=-1;
 }
 -(void)setupLayout {
@@ -388,30 +410,60 @@
     self.tabBar.standardAppearance=appearance;if(@available(iOS 15.0,*))self.tabBar.scrollEdgeAppearance=appearance;
     self.tabBar.backgroundColor=UIColor.clearColor;
     [self setupFloatingMenu];
-    _menuBackground.contentView.backgroundColor=[[AppColorProvider foregroundColor1] colorWithAlphaComponent:.92];
-    _searchBackground.contentView.backgroundColor=_menuBackground.contentView.backgroundColor;
+    [_menuBackground refreshGlass];[_searchBackground refreshGlass];
     _activePill.backgroundColor=[self pillTint];_floatingSearch.tintColor=[AppColorProvider textColor];
+    self.tabBar.accessibilityElementsHidden=YES;self.tabBar.userInteractionEnabled=NO;self.tabBar.alpha=0;
     for(id nav in @[_main_nav_controller,_discover_nav_controller,_bookmarks_nav_controller,self.viewControllers[3]]){
-        UINavigationBarAppearance* bar=[UINavigationBarAppearance new];[bar configureWithOpaqueBackground];bar.backgroundColor=[AppColorProvider backgroundColor];bar.shadowColor=UIColor.clearColor;bar.titleTextAttributes=@{NSForegroundColorAttributeName:[AppColorProvider textColor]};((UINavigationController*)nav).navigationBar.standardAppearance=bar;((UINavigationController*)nav).navigationBar.scrollEdgeAppearance=bar;((UINavigationController*)nav).navigationBar.tintColor=[AppColorProvider primaryColor];
+        UINavigationBarAppearance* bar=[UINavigationBarAppearance new];
+        BOOL native= AniNativeGlassAvailable()&&!AniReduceTransparency();
+        if(AniReduceTransparency()){[bar configureWithOpaqueBackground];bar.backgroundColor=[AppColorProvider backgroundColor];}
+        else if(native){[bar configureWithDefaultBackground];}
+        else{
+            [bar configureWithTransparentBackground];
+            bar.backgroundEffect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+            bar.backgroundColor=[[AppColorProvider backgroundColor] colorWithAlphaComponent:.42];
+        }
+        bar.shadowColor=UIColor.clearColor;bar.titleTextAttributes=@{NSForegroundColorAttributeName:[AppColorProvider textColor],NSFontAttributeName:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]};
+        UINavigationBar* navbar=((UINavigationController*)nav).navigationBar;
+        navbar.translucent=!AniReduceTransparency();navbar.standardAppearance=bar;
+        // The iOS 26 SDK can supply its native scroll-edge glass grouping.
+        navbar.scrollEdgeAppearance=native?nil:bar;navbar.compactAppearance=native?nil:bar;
+        navbar.tintColor=[AppColorProvider primaryColor];
     }
 }
 -(void)layoutFloatingMenuAnimated:(BOOL)animated {
     if(!_floatingMenu||!_menuButtons.count)return;
-    CGRect b=self.tabBar.bounds;CGFloat w=CGRectGetWidth(b),top=CGRectGetHeight(b)-self.tabBar.safeAreaInsets.bottom;
-    if(w<1||top<1)return;
-    _floatingMenu.frame=b;
-    CGFloat h=MIN(50.0,MAX(36.0,top-4.0));
-    CGFloat y=MAX(0.0,(top-h)*.5);
+    CGRect bounds=self.view.bounds;UIEdgeInsets safe=self.view.safeAreaInsets;
+    if(self.view.window)safe.bottom=self.view.window.safeAreaInsets.bottom;
+    CGFloat w=CGRectGetWidth(bounds),height=CGRectGetHeight(bounds);if(w<1||height<1)return;
     UINavigationController* nav=(UINavigationController*)self.selectedViewController;
-    BOOL search=[nav.topViewController isKindOfClass:SearchViewController.class];
-    CGFloat available=MAX(0.0,w-self.tabBar.safeAreaInsets.left-self.tabBar.safeAreaInsets.right-20.0);
-    CGFloat total=MIN(available,504.0),gap=8.0,side=search?h:0;
+    BOOL visible=nav&&nav.topViewController&&(nav.viewControllers.count<=1||!nav.topViewController.hidesBottomBarWhenPushed);
+    if(!visible){
+        _floatingMenu.hidden=YES;_menuVisible=NO;
+        if(nav&&nav.additionalSafeAreaInsets.bottom>0){UIEdgeInsets i=nav.additionalSafeAreaInsets;i.bottom=0;nav.additionalSafeAreaInsets=i;}
+        return;
+    }
+    _floatingMenu.hidden=NO;_menuVisible=YES;self.tabBar.alpha=0;self.tabBar.userInteractionEnabled=NO;
+    BOOL search=nav.viewControllers.count==1&&[nav.topViewController isKindOfClass:SearchViewController.class];
+    CGFloat available=MAX(0.0,w-safe.left-safe.right-28.0);
+    CGFloat h=56.0;CGFloat gap=10.0,side=search?h:0.0;
+    CGFloat total=MIN(available,search?426.0:344.0);
     CGFloat menuW=MAX(0.0,total-(search?side+gap:0));
-    CGFloat x=self.tabBar.safeAreaInsets.left+10+MAX(0.0,(available-total)/2.0);
-    _menuBackground.frame=CGRectMake(x,y,menuW,h);_menuBackground.layer.cornerRadius=h/2.0;
-    _searchBackground.frame=CGRectMake(x+menuW+gap,y,side,h);_searchBackground.layer.cornerRadius=h/2.0;_searchBackground.hidden=!search;
+    CGFloat x=safe.left+14+MAX(0.0,(available-total)/2.0);
+    // Keep the curved glass islands genuinely floating above the home indicator.
+    _floatingMenu.frame=CGRectMake(0,MAX(0,height-safe.bottom-h-8),w,h);
+    _menuBackground.frame=CGRectMake(x,0,menuW,h);_menuBackground.layer.cornerRadius=h/2.0;
+    _searchBackground.frame=CGRectMake(x+menuW+gap,0,side,h);_searchBackground.layer.cornerRadius=h/2.0;_searchBackground.hidden=!search;
     _floatingSearch.frame=_searchBackground.contentView.bounds;_floatingSearch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-    self.tabBar.accessibilityElements=search?[_menuButtons arrayByAddingObject:_floatingSearch]:_menuButtons;
+    _menuSnowmark.hidden=!AniWinterEnabled()||AniReduceTransparency();_frostEdge.hidden=AniReduceTransparency();
+    _menuSnowmark.frame=CGRectMake(menuW-13,1,11,11);
+    [_menuBackground.contentView bringSubviewToFront:_menuSnowmark];
+    _floatingMenu.accessibilityElements=search?[_menuButtons arrayByAddingObject:_floatingSearch]:_menuButtons;
+    // Native tab controller reserves the built-in bar. Add only the extra
+    // vertical clearance of our taller capsule so the final list item is tappable.
+    UIEdgeInsets extra=nav.additionalSafeAreaInsets;
+    CGFloat required=MAX(0.0, h+8-49.0);
+    if(fabs(extra.bottom-required)>0.5){extra.bottom=required;nav.additionalSafeAreaInsets=extra;}
     NSInteger selected=(NSInteger)self.selectedIndex;if(selected<0||selected>3)selected=0;
     CGFloat inset=4,inner=MAX(0.0,menuW-2*inset),bh=h-2*inset;
     BOOL compact=[NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.compact"]||inner<217;
@@ -435,6 +487,7 @@
     }
     void(^updates)(void)=^{
         self.activePill.frame=pill;self.activePill.layer.cornerRadius=bh/2.0;
+        self.frostEdge.frame=CGRectMake(0,0,pill.size.width,bh*.65);
         for(NSInteger n=0;n<4;n++){
             AniMenuButton* button=self.menuButtons[n];CGRect f=[frames[n] CGRectValue];
             // The highlight sits inset, but the touch region spans the whole bar.
@@ -451,17 +504,37 @@
     _visualSelection=selected;
     if(doAnimate)[UIView animateWithDuration:.48 delay:0 usingSpringWithDamping:.78 initialSpringVelocity:.2 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:updates completion:nil];
     else if(!_activePill.layer.animationKeys.count)updates();
-    [self.tabBar bringSubviewToFront:_floatingMenu];
+    [self.view bringSubviewToFront:_floatingMenu];
 }
 -(void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];[self layoutFloatingMenuAnimated:NO];
+}
+-(void)viewDidAppear:(BOOL)animated{
+    [super viewDidAppear:animated];[self layoutFloatingMenuAnimated:NO];
 }
 -(void)floatingTabTapped:(AniMenuButton*)button {
     NSInteger index=button.tag;if(index<0||index>=4||index>=self.viewControllers.count)return;
     UIViewController* vc=self.viewControllers[index];BOOL same=vc==self.selectedViewController;
     if(![self tabBarController:self shouldSelectViewController:vc])return;
     if(same)return;
-    self.selectedIndex=index;[self layoutFloatingMenuAnimated:YES];
+    // Capture current model frames before changing selected controllers.
+    NSMutableArray<NSValue*>* oldFrames=[NSMutableArray array];
+    NSMutableArray<NSValue*>* oldGlyphs=[NSMutableArray array];
+    NSMutableArray<NSValue*>* oldCaptions=[NSMutableArray array];
+    NSMutableArray<NSNumber*>* oldAlphas=[NSMutableArray array];
+    for(AniMenuButton* b in _menuButtons){[oldFrames addObject:[NSValue valueWithCGRect:b.frame]];[oldGlyphs addObject:[NSValue valueWithCGRect:b.glyph.frame]];[oldCaptions addObject:[NSValue valueWithCGRect:b.caption.frame]];[oldAlphas addObject:@(b.caption.alpha)];}
+    CGRect oldPill=_activePill.frame;NSInteger oldSelection=_visualSelection;
+    self.selectedIndex=index;
+    if(AniAnimationsEnabled()&&oldSelection>=0&&oldSelection!=index){
+        // UIKit can synchronously perform layout on selectedIndex changes.
+        // Restore the old positions before starting the visible spring.
+        _activePill.frame=oldPill;
+        for(NSUInteger i=0;i<oldFrames.count;i++){
+            AniMenuButton* b=_menuButtons[i];b.frame=[oldFrames[i] CGRectValue];b.glyph.frame=[oldGlyphs[i] CGRectValue];b.caption.frame=[oldCaptions[i] CGRectValue];b.caption.alpha=oldAlphas[i].doubleValue;
+        }
+        _visualSelection=oldSelection;
+    }
+    [self layoutFloatingMenuAnimated:YES];
     [self tabBarController:self didSelectViewController:vc];
 }
 -(void)floatingSearchTapped:(UIButton*)button {

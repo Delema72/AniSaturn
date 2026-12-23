@@ -14,7 +14,9 @@
 #import "EpisodeSelectViewController.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "AniOpeningTiming.hpp"
+#import <CoreVideo/CoreVideo.h>
 #include <string>
 #include <unordered_map>
 
@@ -23,7 +25,7 @@ static NSString* const QualityKey = @"selected_video_quality";
 static NSString* const NextKey = @"player_auto_next";
 static NSString* const SpeedKey = @"player_speed";
 static NSString* const SkipKey = @"player_skip_seconds";
-static NSString* const AutoOpeningKey = @"ani.opening.auto-confirmed";
+static NSString* const OpeningRecognitionKey = @"ani.opening.local-recognition";
 static NSString* const OpeningLookupKey = @"ani.opening.catalog";
 NSString* const AniHistoryDidChangeNotification = @"AniSaturnHistoryDidChange";
 static void* AniItemStatusContext = &AniItemStatusContext;
@@ -111,7 +113,42 @@ static BOOL openingChapterTitle(NSString* title) {
     return [@[@"op",@"opening",@"openingcredits",@"openingtheme",@"опенинг",@"заставка",@"オープニング"] containsObject:t];
 }
 
-@interface PlayerController ()
+static BOOL scanOpeningPixelBuffer(CVPixelBufferRef buffer, ani_opening::Frame& result) {
+    if(!buffer||CVPixelBufferLockBaseAddress(buffer,kCVPixelBufferLock_ReadOnly)!=kCVReturnSuccess)return NO;
+    OSType format=CVPixelBufferGetPixelFormatType(buffer);
+    BOOL planar=(format==kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange||format==kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)&&CVPixelBufferGetPlaneCount(buffer)>0;
+    BOOL bgra=format==kCVPixelFormatType_32BGRA;
+    const uint8_t* bytes=(const uint8_t*)(planar?CVPixelBufferGetBaseAddressOfPlane(buffer,0):CVPixelBufferGetBaseAddress(buffer));
+    size_t w=planar?CVPixelBufferGetWidthOfPlane(buffer,0):CVPixelBufferGetWidth(buffer);
+    size_t h=planar?CVPixelBufferGetHeightOfPlane(buffer,0):CVPixelBufferGetHeight(buffer);
+    size_t stride=planar?CVPixelBufferGetBytesPerRowOfPlane(buffer,0):CVPixelBufferGetBytesPerRow(buffer);
+    uint8_t grid[81]={};
+    BOOL ok=bytes&&w>=24&&h>=24&&(planar||bgra)&&stride>=w*(bgra?4:1);
+    if(ok){
+        // Central region ignores borders and most subtitle area; average 3x3 taps per cell.
+        for(int gy=0;gy<9;gy++)for(int gx=0;gx<9;gx++){
+            unsigned sum=0;
+            for(int sy=0;sy<3;sy++)for(int sx=0;sx<3;sx++){
+                size_t x=std::min(w-1,(size_t)(w*(.10+.80*(gx+(sx+.5)/3)/9.0)));
+                size_t y=std::min(h-1,(size_t)(h*(.08+.76*(gy+(sy+.5)/3)/9.0)));
+                const uint8_t* pixel=bytes+y*stride+x*(bgra?4:1);
+                sum+=planar?pixel[0]:(29*pixel[0]+150*pixel[1]+77*pixel[2])>>8;
+            }
+            grid[gy*9+gx]=uint8_t(sum/9);
+        }
+        ok=ani_opening::fingerprint(grid,result);
+    }
+    CVPixelBufferUnlockBaseAddress(buffer,kCVPixelBufferLock_ReadOnly);return ok;
+}
+
+@interface PlayerController () {
+    std::vector<ani_opening::Sample> _fingerprintObserved;
+    std::vector<ani_opening::Sample> _fingerprintRecent;
+    std::vector<ani_opening::Template> _fingerprintTemplates;
+    double _fingerprintLastSample;
+    BOOL _fingerprintLearned;
+    size_t _fingerprintEvaluatedAtCount;
+}
 @property(nonatomic) anixart::ReleaseID release_id;
 @property(nonatomic) anixart::EpisodeSourceID source_id;
 @property(nonatomic) long source_position;
@@ -135,6 +172,12 @@ static BOOL openingChapterTitle(NSString* title) {
 @property(nonatomic,strong) AVPlayerItem* observedItem;
 @property(nonatomic,strong) id periodicObserver;
 @property(nonatomic) BOOL preparingItem;
+@property(nonatomic) NSUInteger streamWatchGeneration;
+@property(nonatomic) double streamLastMovementAt;
+@property(nonatomic) double streamLastPosition;
+@property(nonatomic) BOOL playbackWanted;
+@property(nonatomic) NSInteger fallbackCount;
+@property(nonatomic,strong) NSMutableSet<NSString*>* attemptedStreams;
 @property(nonatomic) BOOL statusHandled;
 @property(nonatomic) BOOL playWhenReady;
 @property(nonatomic) BOOL seeking;
@@ -151,6 +194,11 @@ static BOOL openingChapterTitle(NSString* title) {
 @property(nonatomic) BOOL openingDatabaseRequested;
 @property(nonatomic) BOOL openingManual;
 @property(nonatomic) BOOL openingCatalog;
+@property(nonatomic) BOOL openingInferred;
+@property(nonatomic,strong) AVPlayerItemVideoOutput* openingOutput;
+@property(nonatomic) BOOL openingOutputRequested;
+@property(nonatomic,weak) AVPlayerItem* openingOutputItem;
+@property(nonatomic,copy) NSString* openingFingerprintLoadedKey;
 @property(nonatomic) double pendingManualOpeningStart;
 @property(nonatomic) BOOL hasManualOpeningStart;
 @property(nonatomic,copy) NSString* openingOrigin;
@@ -180,6 +228,10 @@ static BOOL openingChapterTitle(NSString* title) {
 -(void)showFailureForPosition:(long)position;
 -(void)replaceStream:(NSURL*)url time:(CMTime)time play:(BOOL)play;
 -(void)refreshChrome;
+-(void)watchStream:(AVPlayerItem*)item generation:(NSUInteger)generation;
+-(void)streamFailed:(AVPlayerItem*)item;
+-(void)selectQuality:(NSString*)label;
+-(void)selectSpeed:(float)speed;
 -(void)saveProgress:(BOOL)force;
 -(void)tick;
 -(void)queueHistory;
@@ -196,7 +248,12 @@ static BOOL openingChapterTitle(NSString* title) {
 -(void)resolveOpeningIdentity;
 -(void)fetchCatalogOpeningForItem:(AVPlayerItem*)item duration:(double)duration;
 -(void)setOpeningStart:(double)start end:(double)end duration:(double)duration origin:(NSString*)origin manual:(BOOL)manual catalog:(BOOL)catalog;
--(void)skipKnownOpeningAutomatically:(BOOL)automatic;
+-(void)skipKnownOpening;
+-(void)detachOpeningOutput;
+-(void)sampleOpeningForItem:(AVPlayerItem*)item time:(double)time duration:(double)duration;
+-(NSString*)openingFingerprintKey;
+-(void)loadOpeningTemplates;
+-(void)saveOpeningTemplate:(const ani_opening::Template&)value;
 -(NSString*)openingRecordKey;
 -(void)persistManualOpeningStart:(double)start end:(double)end duration:(double)duration;
 -(void)prepareReadyItem:(AVPlayerItem*)item;
@@ -218,7 +275,7 @@ static BOOL openingChapterTitle(NSString* title) {
         _source_id = static_cast<anixart::EpisodeSourceID>(-1);
         _source_position = -1;
         _api_proxy = [LibanixartApi sharedInstance];
-        [[NSUserDefaults standardUserDefaults] registerDefaults:@{NextKey:@YES, SpeedKey:@1.0, SkipKey:@10, AutoOpeningKey:@NO, OpeningLookupKey:@YES}];
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{NextKey:@YES, SpeedKey:@1.0, SkipKey:@10, OpeningRecognitionKey:@YES, OpeningLookupKey:@YES}];
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onForeground:) name:UIApplicationDidBecomeActiveNotification object:nil];
     }
@@ -263,6 +320,7 @@ static BOOL openingChapterTitle(NSString* title) {
 -(void)onBackground:(NSNotification*)n { [self saveProgress:YES]; }
 -(void)onForeground:(NSNotification*)n { [self flushHistory]; [self refreshChrome]; }
 -(void)removeObservers {
+    ++_streamWatchGeneration;[self detachOpeningOutput];
     if(_observedItem) { [_observedItem removeObserver:self forKeyPath:@"status" context:AniItemStatusContext]; _observedItem=nil; }
     if(_periodicObserver && _observedPlayer) [_observedPlayer removeTimeObserver:_periodicObserver];
     _periodicObserver=nil;_observedPlayer=nil;
@@ -337,7 +395,8 @@ static BOOL openingChapterTitle(NSString* title) {
 -(void)loadEpisodeAt:(long)position completion:(void(^)(BOOL errored))completion {
     [self saveProgress:YES];
     NSUInteger attempt=++_generation;
-    [self clearOpeningForItem];_loading=YES;
+    [self clearOpeningForItem];_loading=YES;_preparingItem=NO;_seeking=NO;
+    _attemptedStreams=[NSMutableSet new];_fallbackCount=0;
     [_player_view_controller.player pause];
     [self removeObservers];
     [_player_view_controller.player replaceCurrentItemWithPlayerItem:nil];
@@ -347,6 +406,14 @@ static BOOL openingChapterTitle(NSString* title) {
     anixart::ReleaseID release = _release_id;
     anixart::EpisodeSourceID source = _source_id;
     __block NSMutableDictionary<NSString*,NSURL*>* resolved = [NSMutableDictionary dictionary];
+    // Resolver work can finish late; invalidate it instead of leaving UI waiting forever.
+    __weak PlayerController* timeoutOwner=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,25*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+        PlayerController* owner=timeoutOwner;
+        if(!owner||owner->_generation!=attempt||!owner->_loading||!owner->_player_view_controller)return;
+        ++owner->_generation;owner->_loading=NO;owner->_preparingItem=NO;owner->_seeking=NO;
+        [owner refreshChrome];if(completion)completion(YES);[owner showFailureForPosition:position];
+    });
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         auto target = api->episodes().get_episode_target(release, source, static_cast<int32_t>(position));
         if (!target) return YES;
@@ -361,7 +428,7 @@ static BOOL openingChapterTitle(NSString* title) {
         if (attempt != self->_generation || !self->_player_view_controller) return;
         self->_loading = NO;
         if (failed || resolved.count == 0) {
-            if (completion) completion(YES);
+            [self refreshChrome];if (completion) completion(YES);
             [self showFailureForPosition:position];
             return;
         }
@@ -376,11 +443,19 @@ static BOOL openingChapterTitle(NSString* title) {
     }];
 }
 -(void)showFailureForPosition:(long)position {
-    if (!_player_view_controller.presentingViewController || _player_view_controller.presentedViewController) return;
-    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Видео недоступно" message:@"Не удалось открыть выбранный поток. Можно повторить запрос или вернуться к списку серий." preferredStyle:UIAlertControllerStyleAlert];
+    if (!_player_view_controller)return;
+    if(!_player_view_controller.presentingViewController){
+        // Presentation animation may still be in flight after a fast failure.
+        __weak PlayerController* weakSelf=self;NSUInteger generation=_generation;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,1*NSEC_PER_SEC),dispatch_get_main_queue(),^{PlayerController* owner=weakSelf;if(owner&&generation==owner->_generation&&owner->_player_view_controller.presentingViewController)[owner showFailureForPosition:position];});return;
+    }
+    if(_player_view_controller.presentedViewController)return;
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Видео недоступно" message:@"Источник не ответил или поток не воспроизводится. Попробуй другое качество, повтори запрос или вернись к списку серий." preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Повторить" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        [self loadEpisodeAt:position completion:nil];
+        if(position<0&&self->_selected_stream_url){self->_attemptedStreams=[NSMutableSet new];self->_fallbackCount=0;[self replaceStream:self->_selected_stream_url time:kCMTimeZero play:YES];}
+        else [self loadEpisodeAt:position completion:nil];
     }]];
+    if(_streams.count>1)[alert addAction:[UIAlertAction actionWithTitle:@"Другое качество" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),^{[self showQualityOptions];});}]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleCancel handler:^(UIAlertAction* action) {
         [self closePlayer];
     }]];
@@ -397,24 +472,97 @@ static BOOL openingChapterTitle(NSString* title) {
     AVPlayerItem* item=[AVPlayerItem playerItemWithURL:url];
     AVMutableMetadataItem* title=[AVMutableMetadataItem new];title.identifier=AVMetadataCommonIdentifierTitle;title.value=_releaseTitle?:@"Anidelux";title.extendedLanguageTag=@"und";item.externalMetadata=@[title];
     player.actionAtItemEnd=AVPlayerActionAtItemEndPause;
-    _preparingItem=YES;_statusHandled=NO;_seeking=NO;_playWhenReady=play;_resumeTime=time;
+    _preparingItem=YES;_statusHandled=NO;_seeking=NO;_playWhenReady=play;_resumeTime=time;_playbackWanted=play;
+    if(!_attemptedStreams)_attemptedStreams=[NSMutableSet new];
+    if(url.absoluteString)[_attemptedStreams addObject:url.absoluteString];
+    _streamLastMovementAt=NSProcessInfo.processInfo.systemUptime;_streamLastPosition=-1;
     [player replaceCurrentItemWithPlayerItem:item];
     _observedItem=item;_observedPlayer=player;
     [item addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionInitial|NSKeyValueObservingOptionNew context:AniItemStatusContext];
     __weak PlayerController* weakSelf=self;
     _periodicObserver=[player addPeriodicTimeObserverForInterval:CMTimeMake(1,2) queue:dispatch_get_main_queue() usingBlock:^(CMTime t){[weakSelf tick];}];
     _end_observer=[[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note){
-        PlayerController* owner=weakSelf;if(!owner||owner->_player_view_controller.player.currentItem!=item)return;
+        PlayerController* owner=weakSelf;if(!owner||owner->_player_view_controller.player.currentItem!=item)return;owner->_playbackWanted=NO;
         owner->_finishedEpisode=YES;owner->_hasPlayed=YES;[owner queueHistory];[owner saveProgress:YES];[owner refreshChrome];
         if([[NSUserDefaults standardUserDefaults] boolForKey:NextKey])[owner moveEpisode:1];
     }];
-    _failure_observer=[[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note){PlayerController* owner=weakSelf;if(owner&&owner->_observedItem==item){[owner saveProgress:YES];[owner showFailureForPosition:owner->_source_position];}}];
+    _failure_observer=[[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note){PlayerController* owner=weakSelf;if(owner&&owner->_observedItem==item){[owner saveProgress:YES];[owner streamFailed:item];}}];
     if(!_pipController&&[AVPictureInPictureController isPictureInPictureSupported]){
         _pipController=[[AVPictureInPictureController alloc] initWithPlayerLayer:_player_view_controller.playerLayer];_pipController.delegate=self;
         if(@available(iOS 14.2,*))_pipController.canStartPictureInPictureAutomaticallyFromInline=YES;
     }
-    [self refreshChrome];[self tick];
+    [self refreshChrome];[self tick];[self watchStream:item generation:_streamWatchGeneration];
 }
+-(void)watchStream:(AVPlayerItem*)item generation:(NSUInteger)generation {
+    __weak PlayerController* weakSelf=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+        PlayerController* owner=weakSelf;
+        if(!owner||generation!=owner->_streamWatchGeneration||item!=owner->_observedItem||!owner->_player_view_controller)return;
+        AVPlayer* p=owner->_player_view_controller.player;double now=NSProcessInfo.processInfo.systemUptime;
+        double position=CMTimeGetSeconds(p.currentTime), duration=CMTimeGetSeconds(item.duration);
+        BOOL foreground=UIApplication.sharedApplication.applicationState==UIApplicationStateActive||owner->_pip_active;
+        BOOL running=owner->_preparingItem||owner->_seeking||(owner->_playbackWanted&&(p.timeControlStatus==AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate||p.rate>0));
+        if(!foreground||owner->_finishedEpisode||!running){
+            owner->_streamLastMovementAt=now;owner->_streamLastPosition=position;
+        }else if(std::isfinite(position)&&fabs(position-owner->_streamLastPosition)>.2){
+            owner->_streamLastPosition=position;owner->_streamLastMovementAt=now;
+        }
+        BOOL nearEnd=std::isfinite(duration)&&duration>0&&std::isfinite(position)&&position>=duration-.5;
+        BOOL timedOut=foreground&&!nearEnd&&running&&now-owner->_streamLastMovementAt>22;
+        if(item.status==AVPlayerItemStatusFailed||timedOut){[owner streamFailed:item];return;}
+        [owner watchStream:item generation:generation];
+    });
+}
+-(void)streamFailed:(AVPlayerItem*)item {
+    if(item!=_observedItem||!_player_view_controller)return;
+    AVPlayer* p=_player_view_controller.player;
+    CMTime time=_preparingItem?_resumeTime:p.currentTime;
+    BOOL wants=_preparingItem?_playWhenReady:_playbackWanted;if(!CMTIME_IS_NUMERIC(time))time=kCMTimeZero;
+    // A provider can offer several stream URLs. Try at most two genuinely distinct
+    // alternatives (lower quality first); never circle between broken URLs.
+    NSString* alternative=nil;
+    if(_fallbackCount<2){
+        NSInteger selected=qualityNumber(_selected_quality);
+        NSArray* labels=[[_streams allKeys] sortedArrayUsingComparator:^NSComparisonResult(NSString* a,NSString* b){
+            NSInteger qa=qualityNumber(a),qb=qualityNumber(b);
+            BOOL al=qa>0&&qa<selected,bl=qb>0&&qb<selected;
+            if(al!=bl)return al?NSOrderedAscending:NSOrderedDescending;
+            if(qa!=qb)return qa>qb?NSOrderedAscending:NSOrderedDescending;
+            return [a compare:b];
+        }];
+        for(NSString* label in labels){
+            NSURL* candidate=_streams[label];if(candidate&&candidate.absoluteString&&![_attemptedStreams containsObject:candidate.absoluteString]){alternative=label;break;}
+        }
+    }
+    if(alternative){
+        ++_fallbackCount;_selected_quality=alternative;_selected_stream_url=_streams[alternative];
+        [self replaceStream:_selected_stream_url time:time play:wants];return;
+    }
+    // Stop spinner, KVO and watchdog before showing a recoverable failure.
+    [self clearOpeningForItem];[self removeObservers];[p pause];[p replaceCurrentItemWithPlayerItem:nil];
+    _loading=NO;_preparingItem=NO;_seeking=NO;_playbackWanted=NO;
+    [self refreshChrome];[self showFailureForPosition:_source_position];
+}
+-(void)selectQuality:(NSString*)label {
+    NSURL* url=_streams[label];if(!url||_loading)return;
+    AVPlayer* p=_player_view_controller.player;
+    if([label isEqualToString:_selected_quality]&&p.currentItem)return;
+    [self saveProgress:YES];
+    CMTime time=_preparingItem?_resumeTime:(p.currentItem?p.currentTime:kCMTimeZero);
+    BOOL shouldPlay=_preparingItem?_playWhenReady:(!p.currentItem||p.timeControlStatus!=AVPlayerTimeControlStatusPaused);
+    if(p.rate>0)_speed=p.rate;
+    _selected_quality=label;_selected_stream_url=url;_attemptedStreams=[NSMutableSet new];_fallbackCount=0;
+    [NSUserDefaults.standardUserDefaults setObject:label forKey:QualityKey];
+    [self replaceStream:url time:time play:shouldPlay];
+}
+-(void)selectSpeed:(float)speed {
+    BOOL valid=NO;for(NSNumber* n in @[@.5,@.75,@1.0,@1.25,@1.5,@1.75,@2.0])if(fabsf(speed-n.floatValue)<.001f){valid=YES;break;}if(!valid)return;
+    _speed=speed;[NSUserDefaults.standardUserDefaults setFloat:_speed forKey:SpeedKey];
+    AVPlayer* player=_player_view_controller.player;if(@available(iOS 16.0,*))player.defaultRate=_speed;
+    if(player.timeControlStatus!=AVPlayerTimeControlStatusPaused)player.rate=_speed;
+    [self refreshChrome];
+}
+
 -(void)observeValueForKeyPath:(NSString*)keyPath ofObject:(id)object change:(NSDictionary<NSKeyValueChangeKey,id>*)change context:(void*)context {
     if(context!=AniItemStatusContext){[super observeValueForKeyPath:keyPath ofObject:object change:change context:context];return;}
     AVPlayerItem* item=(AVPlayerItem*)object;
@@ -424,7 +572,7 @@ static BOOL openingChapterTitle(NSString* title) {
     if(item!=_observedItem||_statusHandled||!_player_view_controller)return;
     if(item.status==AVPlayerItemStatusUnknown)return;
     _statusHandled=YES;
-    if(item.status==AVPlayerItemStatusFailed){_preparingItem=NO;[self showFailureForPosition:_source_position];return;}
+    if(item.status==AVPlayerItemStatusFailed){[self streamFailed:item];return;}
     AVPlayer* player=_player_view_controller.player;
     double seconds=CMTimeGetSeconds(_resumeTime), duration=CMTimeGetSeconds(item.duration);
     if(std::isfinite(duration)&&seconds>=duration-8)seconds=0;
@@ -432,6 +580,7 @@ static BOOL openingChapterTitle(NSString* title) {
         dispatch_async(dispatch_get_main_queue(),^{
             if(self->_observedItem!=item||!self->_player_view_controller)return;
             self->_preparingItem=NO; self->_previousTime=-1;
+            self->_streamLastMovementAt=NSProcessInfo.processInfo.systemUptime;
             [self resolveOpeningForItem:item];
             if(self->_playWhenReady){[player play];player.rate=self->_speed;}
             if(seconds>2&&ok){[self->_player_view_controller showControls];}
@@ -447,6 +596,16 @@ static BOOL openingChapterTitle(NSString* title) {
     if(!episode.length&&_source_position>=0)episode=[NSString stringWithFormat:@"Серия %ld",_source_position];
     NSString* quality=_selected_quality;
     if(qualityNumber(quality)>0&&[quality rangeOfString:@"p" options:NSCaseInsensitiveSearch].location==NSNotFound)quality=[quality stringByAppendingString:@"p"];
+    vc.qualityChoices=[[_streams allKeys] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]?:@[];
+    NSMutableArray* choices=[NSMutableArray arrayWithCapacity:_positions.count];
+    for(NSNumber* pos in _positions){
+        NSString* title=_names[pos];if(!title.length)title=[NSString stringWithFormat:@"Серия %@",pos];
+        NSDictionary* prior=savedProgress(_playbackProfile,_release_id,_source_id,pos.longValue);
+        double resume=[PlayerController savedPositionForReleaseID:_release_id sourceID:_source_id position:pos.longValue];
+        NSString* detail=resume>2?[NSString stringWithFormat:@"Продолжить: %@",openingClock(resume)]:([prior[@"completed"] boolValue]?@"Просмотрено":@"");
+        [choices addObject:@{@"id":pos.stringValue,@"title":title,@"detail":detail,@"selected":@(pos.longValue==_source_position)}];
+    }
+    vc.episodeChoices=choices;
     [vc configureTitle:_releaseTitle episode:episode quality:quality speed:_speed previous:[self positionOffset:-1]!=nil next:[self positionOffset:1]!=nil autoNext:[[NSUserDefaults standardUserDefaults] boolForKey:NextKey]];
     [self tick];
 }
@@ -461,10 +620,9 @@ static BOOL openingChapterTitle(NSString* title) {
         _previousTime=time;
     }
     if(player.currentItem&&!_loading&&!_preparingItem&&std::isfinite(duration)&&duration>0)[self resolveOpeningForItem:player.currentItem];
+    if(player.currentItem&&playing&&!waiting&&!_seeking&&std::isfinite(time)&&std::isfinite(duration))[self sampleOpeningForItem:player.currentItem time:time duration:duration];
     BOOL opening=!_seeking&&!waiting&&ani_opening::contains({_openingStart,_openingEnd},time,duration)&&fabs(duration-_openingDuration)<=1.0;
-    if(opening&&playing&&!_openingSkipped&&!_openingCatalog&&[NSUserDefaults.standardUserDefaults boolForKey:AutoOpeningKey]&&!_player_view_controller.presentedViewController){
-        [self skipKnownOpeningAutomatically:YES];return;
-    }
+    // Recognition only offers a button. It must never seek without a tap.
     [_player_view_controller updateTime:time duration:duration playing:playing loading:waiting openingAvailable:opening];
 }
 -(void)saveProgress:(BOOL)force {
@@ -535,25 +693,35 @@ static BOOL openingChapterTitle(NSString* title) {
 }
 -(void)handleAction:(NSString*)action {
     if([action isEqualToString:@"close"]){[self closePlayer];return;}
+    if([action isEqualToString:@"retry"]){
+        if(_source_position>=0)[self loadEpisodeAt:_source_position completion:nil];
+        else if(_selected_stream_url){_attemptedStreams=[NSMutableSet new];_fallbackCount=0;[self replaceStream:_selected_stream_url time:kCMTimeZero play:YES];}
+        return;
+    }
     if([action isEqualToString:@"fit"]){[_player_view_controller toggleVideoFit];return;}
     if([action isEqualToString:@"settings"]){[self showPlayerOptions];return;}
     if([action isEqualToString:@"opening-settings"]||[action isEqualToString:@"opening_options"]){[self showOpeningOptions];return;}
-    if([action isEqualToString:@"auto-opening"]){NSUserDefaults* d=NSUserDefaults.standardUserDefaults;[d setBool:![d boolForKey:AutoOpeningKey] forKey:AutoOpeningKey];return;}
+    if([action isEqualToString:@"auto-opening"]){return;} // Old action intentionally inert.
     if([action isEqualToString:@"auto"]){NSUserDefaults* d=NSUserDefaults.standardUserDefaults;[d setBool:![d boolForKey:NextKey] forKey:NextKey];[self refreshChrome];return;}
+    if([action hasPrefix:@"quality:"]){[self selectQuality:[action substringFromIndex:8]];return;}
+    if([action hasPrefix:@"episode:"]){NSString* raw=[action substringFromIndex:8];NSScanner* scanner=[NSScanner scannerWithString:raw];long long position=0;if([scanner scanLongLong:&position]&&scanner.isAtEnd&&[_positions containsObject:@(position)]&&position!=_source_position)[self loadEpisodeAt:(long)position completion:nil];return;}
+    if([action hasPrefix:@"speed:"]){NSString* raw=[action substringFromIndex:6];NSScanner* scanner=[NSScanner scannerWithString:raw];float speed=0;if([scanner scanFloat:&speed]&&scanner.isAtEnd)[self selectSpeed:speed];return;}
+    if([action isEqualToString:@"previous"]){[self moveEpisode:-1];return;}
+    if([action isEqualToString:@"next"]){[self moveEpisode:1];return;}
     if(_loading||_preparingItem)return;
     if([action isEqualToString:@"play"]){
         AVPlayer* p=_player_view_controller.player;
-        if(p.rate>0||p.timeControlStatus==AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate){[p pause];[self saveProgress:YES];}
-        else {if(_finishedEpisode){_finishedEpisode=NO;[self seekTo:0];}[p play];p.rate=_speed;}
+        if(!p.currentItem){if(_source_position>=0)[self loadEpisodeAt:_source_position completion:nil];else if(_selected_stream_url){_attemptedStreams=[NSMutableSet new];_fallbackCount=0;[self replaceStream:_selected_stream_url time:kCMTimeZero play:YES];}return;}
+        if(p.rate>0||p.timeControlStatus==AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate){_playbackWanted=NO;[p pause];[self saveProgress:YES];}
+        else {_playbackWanted=YES;_streamLastMovementAt=NSProcessInfo.processInfo.systemUptime;if(_finishedEpisode){_finishedEpisode=NO;[self seekTo:0];}[p play];p.rate=_speed;}
         [self tick];return;
     }
-    if([action isEqualToString:@"previous"]){[self moveEpisode:-1];return;}
-    if([action isEqualToString:@"next"]){[self moveEpisode:1];return;}
+
     if([action isEqualToString:@"quality"]){[self showQualityOptions];return;}
     if([action isEqualToString:@"speed"]){[self showSpeedOptions];return;}
     if([action isEqualToString:@"episodes"]){[self showEpisodeOptions];return;}
     if([action isEqualToString:@"subtitles"]){[self showSubtitleOptions];return;}
-    if([action isEqualToString:@"opening"]){[self skipKnownOpeningAutomatically:NO];return;}
+    if([action isEqualToString:@"opening"]){[self skipKnownOpening];return;}
     if([action isEqualToString:@"pip"]){if(_pipController.isPictureInPicturePossible)[_pipController startPictureInPicture];else {UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Картинка в картинке" message:@"Этот поток пока не поддерживает фоновые мини-окна." preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"ОК" style:UIAlertActionStyleCancel handler:nil]];[self showViewController:a];}return;}
 }
 -(void)showPlayerOptions {
@@ -594,6 +762,111 @@ static BOOL openingChapterTitle(NSString* title) {
     }
     [a addAction:[UIAlertAction actionWithTitle:@"Готово" style:UIAlertActionStyleCancel handler:nil]];[self showViewController:a];
 }
+-(NSString*)openingFingerprintKey {
+    if(_source_position<0||_release_id==static_cast<anixart::ReleaseID>(-1)||_source_id==static_cast<anixart::EpisodeSourceID>(-1)||!_selected_quality.length)return nil;
+    return [NSString stringWithFormat:@"%lld.%lld.%lld.%@",(long long)static_cast<int64_t>(_release_id),(long long)static_cast<int64_t>(_source_id),(long long)static_cast<int64_t>(_current_type),_selected_quality];
+}
+-(void)detachOpeningOutput {
+    if(_openingOutput&&_openingOutputItem)[_openingOutputItem removeOutput:_openingOutput];
+    _openingOutput=nil;_openingOutputItem=nil;_openingOutputRequested=NO;
+}
+-(void)loadOpeningTemplates {
+    NSString* key=[self openingFingerprintKey];if(!key||[_openingFingerprintLoadedKey isEqualToString:key])return;
+    _openingFingerprintLoadedKey=key;_fingerprintTemplates.clear();
+    NSDictionary* all=[NSUserDefaults.standardUserDefaults dictionaryForKey:@"ani.opening.visual.v1"];
+    NSDictionary* record=[all[key] isKindOfClass:NSDictionary.class]?all[key]:nil;
+    NSArray* templates=[record[@"templates"] isKindOfClass:NSArray.class]?record[@"templates"]:nil;
+    for(id entry in templates){
+        if(_fingerprintTemplates.size()>=2||![entry isKindOfClass:NSDictionary.class]||!openingNumeric(entry[@"episode"])||!openingNumeric(entry[@"length"]))continue;
+        NSArray* frames=[entry[@"samples"] isKindOfClass:NSArray.class]?entry[@"samples"]:nil;if(!frames.count||frames.count>600)continue;
+        ani_opening::Template t;t.episode=[entry[@"episode"] longValue];t.length=[entry[@"length"] doubleValue];
+        for(id value in frames){
+            if(![value isKindOfClass:NSArray.class]||[value count]!=4||!openingNumeric(value[0])||![value[1] isKindOfClass:NSString.class]||![value[2] isKindOfClass:NSString.class]||!openingNumeric(value[3]))continue;
+            NSString* a=value[1],*b=value[2];if(a.length!=16||b.length!=16)continue;
+            const char* sa=a.UTF8String,*sb=b.UTF8String;char* ea=nullptr,*eb=nullptr;
+            uint64_t ah=strtoull(sa,&ea,16),bh=strtoull(sb,&eb,16);if(!ea||*ea||!eb||*eb)continue;
+            NSInteger l=[value[3] integerValue];if(l<0||l>255)continue;
+            t.samples.push_back({[value[0] doubleValue],{ah,bh,(uint8_t)l}});
+        }
+        if(ani_opening::validTemplate(t))_fingerprintTemplates.push_back(std::move(t));
+    }
+}
+-(void)saveOpeningTemplate:(const ani_opening::Template&)value {
+    NSString* key=[self openingFingerprintKey];if(!key||!ani_opening::validTemplate(value))return;
+    _fingerprintTemplates.erase(std::remove_if(_fingerprintTemplates.begin(),_fingerprintTemplates.end(),[&](auto& t){return t.episode==value.episode;}),_fingerprintTemplates.end());
+    _fingerprintTemplates.insert(_fingerprintTemplates.begin(),value);
+    if(_fingerprintTemplates.size()>2)_fingerprintTemplates.resize(2);
+    NSMutableArray* encoded=[NSMutableArray array];
+    for(const auto& t:_fingerprintTemplates){
+        NSMutableArray* frames=[NSMutableArray arrayWithCapacity:t.samples.size()];
+        for(const auto& f:t.samples)[frames addObject:@[@(f.time),[NSString stringWithFormat:@"%016llx",(unsigned long long)f.frame.horizontal],[NSString stringWithFormat:@"%016llx",(unsigned long long)f.frame.vertical],@(f.frame.luminance)]];
+        [encoded addObject:@{@"episode":@(t.episode),@"length":@(t.length),@"samples":frames}];
+    }
+    NSUserDefaults* defaults=NSUserDefaults.standardUserDefaults;
+    NSMutableDictionary* all=[[defaults dictionaryForKey:@"ani.opening.visual.v1"] mutableCopy]?:[NSMutableDictionary dictionary];
+    all[key]=@{@"at":@(NSDate.date.timeIntervalSince1970),@"templates":encoded};
+    // Bound disk use across series: only tiny non-reconstructive descriptors, never media.
+    if(all.count>24){NSArray* sorted=[all.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString* a,NSString* b){return [all[b][@"at"] compare:all[a][@"at"]];}];for(NSUInteger i=24;i<sorted.count;i++)[all removeObjectForKey:sorted[i]];}
+    [defaults setObject:all forKey:@"ani.opening.visual.v1"];
+}
+-(void)sampleOpeningForItem:(AVPlayerItem*)item time:(double)time duration:(double)duration {
+    if(_pip_active||![NSUserDefaults.standardUserDefaults boolForKey:OpeningRecognitionKey]||![self openingFingerprintKey]||duration<=0||time<0)return;
+    if(time>fmax(600.0,_openingEnd+4.0)){[self detachOpeningOutput];return;}
+    [self loadOpeningTemplates];
+    if(!_openingOutput&&!_openingOutputRequested){
+        _openingOutputRequested=YES;NSUInteger generation=_openingGeneration;
+        AVAsset* asset=item.asset;__weak PlayerController* weakSelf=self;
+        [asset loadValuesAsynchronouslyForKeys:@[@"hasProtectedContent"] completionHandler:^{
+            // Never access frames of protected media; check asynchronously to avoid blocking UI.
+            if([asset statusOfValueForKey:@"hasProtectedContent" error:nil]!=AVKeyValueStatusLoaded||asset.hasProtectedContent)return;
+            dispatch_async(dispatch_get_main_queue(),^{
+                PlayerController* owner=weakSelf;
+                if(!owner||owner->_openingGeneration!=generation||owner->_observedItem!=item||!owner->_openingOutputRequested||owner->_openingOutput||![NSUserDefaults.standardUserDefaults boolForKey:OpeningRecognitionKey])return;
+                NSDictionary* attr=@{(id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)};
+                AVPlayerItemVideoOutput* output=[[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:attr];
+                output.suppressesPlayerRendering=NO;[item addOutput:output];owner->_openingOutput=output;owner->_openingOutputItem=item;
+            });
+        }];
+    }
+    if(!_openingOutput||item!=_openingOutputItem)return;
+    if(_fingerprintLastSample>=0&&time>=_fingerprintLastSample&&time-_fingerprintLastSample<.38)return;
+    if(_fingerprintLastSample>=0&&(time<_fingerprintLastSample||time-_fingerprintLastSample>2.0))_fingerprintRecent.clear();
+    _fingerprintLastSample=time;
+    CMTime request=CMTimeMakeWithSeconds(time,600),display=kCMTimeInvalid;
+    if([_openingOutput hasNewPixelBufferForItemTime:request]){
+        CVPixelBufferRef buffer=[_openingOutput copyPixelBufferForItemTime:request itemTimeForDisplay:&display];
+        ani_opening::Frame signature{};
+        if(buffer&&scanOpeningPixelBuffer(buffer,signature)){
+            double actual=CMTimeGetSeconds(display);if(!std::isfinite(actual)||fabs(actual-time)>.75)actual=time;
+            ani_opening::Sample sample{actual,signature};
+            auto at=std::lower_bound(_fingerprintObserved.begin(),_fingerprintObserved.end(),actual,[](auto& a,double b){return a.time<b;});
+            if(_fingerprintObserved.size()<1500&&(at==_fingerprintObserved.end()||fabs(at->time-actual)>.25)&&(at==_fingerprintObserved.begin()||fabs((at-1)->time-actual)>.25))_fingerprintObserved.insert(at,sample);
+            if(!_fingerprintRecent.empty()&&(actual<=_fingerprintRecent.back().time||actual-_fingerprintRecent.back().time>2.0))_fingerprintRecent.clear();
+            _fingerprintRecent.push_back(sample);if(_fingerprintRecent.size()>18)_fingerprintRecent.erase(_fingerprintRecent.begin());
+        }
+        if(buffer)CVPixelBufferRelease(buffer);
+    }
+    // Learn exclusively from a fully watched, credible interval (native chapters, explicit
+    // marks, or the strict identity+duration catalogue match). Never bootstrap a guessed cut.
+    if(!_openingInferred&&!_fingerprintLearned&&_openingOrigin.length&&time>=_openingEnd&&_fingerprintObserved.size()!=_fingerprintEvaluatedAtCount){
+        _fingerprintEvaluatedAtCount=_fingerprintObserved.size();
+        auto learned=ani_opening::learn(_source_position,{_openingStart,_openingEnd},duration,_fingerprintObserved);
+        if(ani_opening::validTemplate(learned)){[self saveOpeningTemplate:learned];_fingerprintLearned=YES;}
+    }
+    if(_openingOrigin.length||_fingerprintRecent.size()<10)return;
+    ani_opening::Interval found{};
+    for(const auto& t:_fingerprintTemplates){if(t.episode==_source_position)continue;
+        auto candidate=ani_opening::match(_fingerprintRecent,t,duration);
+        if(!ani_opening::valid(candidate,duration))continue;
+        if(ani_opening::valid(found,duration)&&(fabs(found.start-candidate.start)>1||fabs(found.end-candidate.end)>1))return;
+        found=candidate;
+    }
+    if(ani_opening::contains(found,time,duration)){
+        _openingStart=found.start;_openingEnd=found.end;_openingDuration=duration;_openingOrigin=@"Распознано по повторяющимся кадрам";_openingInferred=YES;_openingCatalog=NO;_openingManual=NO;
+        [_player_view_controller configureOpeningStart:_openingStart end:_openingEnd];
+    }
+}
+
 -(NSString*)openingRecordKey {
     if(_source_position<0||_release_id==static_cast<anixart::ReleaseID>(-1)||_source_id==static_cast<anixart::EpisodeSourceID>(-1)||!_selected_quality.length)return nil;
     // Do not share timestamps between releases, dub/source IDs, episodes or qualities.
@@ -602,13 +875,15 @@ static BOOL openingChapterTitle(NSString* title) {
 -(void)clearOpeningForItem {
     ++_openingGeneration;[_openingTask cancel];_openingTask=nil;
     _openingStart=0;_openingEnd=0;_openingDuration=0;_openingOrigin=nil;
-    _openingChapterRequested=NO;_openingDatabaseRequested=NO;_openingSkipped=NO;_openingManual=NO;_openingCatalog=NO;_hasManualOpeningStart=NO;
+    _openingChapterRequested=NO;_openingDatabaseRequested=NO;_openingSkipped=NO;_openingManual=NO;_openingCatalog=NO;_openingInferred=NO;_hasManualOpeningStart=NO;
+    [self detachOpeningOutput];_fingerprintObserved.clear();_fingerprintRecent.clear();_fingerprintTemplates.clear();_openingFingerprintLoadedKey=nil;_fingerprintLastSample=-1;_fingerprintLearned=NO;_fingerprintEvaluatedAtCount=0;
     [_player_view_controller configureOpeningStart:0 end:0];
 }
 -(void)setOpeningStart:(double)start end:(double)end duration:(double)duration origin:(NSString*)origin manual:(BOOL)manual catalog:(BOOL)catalog {
     if(!ani_opening::valid({start,end},duration))return;
     if(_openingManual&&!manual)return;
-    if(_openingOrigin.length&&!_openingCatalog&&catalog)return;
+    if(_openingOrigin.length&&!_openingCatalog&&!_openingInferred&&catalog)return;
+    _openingInferred=NO;
     _openingStart=start;_openingEnd=end;_openingDuration=duration;_openingOrigin=origin;_openingManual=manual;_openingCatalog=catalog;
     [_player_view_controller configureOpeningStart:start end:end];
     [self tick];
@@ -655,7 +930,7 @@ static BOOL openingChapterTitle(NSString* title) {
             });
         }];
     }
-    if(!_openingManual&&(!_openingOrigin.length||_openingCatalog)){[self fetchCatalogOpeningForItem:item duration:duration];}
+    if(!_openingManual&&(!_openingOrigin.length||_openingCatalog||_openingInferred)){[self fetchCatalogOpeningForItem:item duration:duration];}
 }
 -(void)resolveOpeningIdentity {
     if(_openingMALID>0||_openingIdentityTask||!_openingOriginalTitle.length||_releaseEpisodeCount<=0||![NSUserDefaults.standardUserDefaults boolForKey:OpeningLookupKey])return;
@@ -747,11 +1022,10 @@ static BOOL openingChapterTitle(NSString* title) {
         });
     }];[_openingTask resume];
 }
--(void)skipKnownOpeningAutomatically:(BOOL)automatic {
+-(void)skipKnownOpening {
     AVPlayer* p=_player_view_controller.player;if(!p.currentItem||_loading||_preparingItem||_seeking)return;
     double now=CMTimeGetSeconds(p.currentTime),duration=CMTimeGetSeconds(p.currentItem.duration);
     if(!ani_opening::contains({_openingStart,_openingEnd},now,duration)||fabs(duration-_openingDuration)>1.0)return;
-    if(automatic&&(_openingCatalog||_openingSkipped))return;
     // Never use a fixed jump. Seek to the actual known boundary, accurately.
     _openingSkipped=YES;[self seekTo:_openingEnd exact:YES];
     [_player_view_controller flashSeek:(NSInteger)ceil(_openingEnd-now)];
@@ -787,12 +1061,14 @@ static BOOL openingChapterTitle(NSString* title) {
     [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[self showViewController:a];
 }
 -(void)showOpeningOptions {
-    NSString* detail=_openingOrigin.length?[NSString stringWithFormat:@"%@: %@ – %@.",_openingOrigin,openingClock(_openingStart),openingClock(_openingEnd)]:@"Для текущего потока точных меток нет. Видео не будет пропущено наугад.";
-    if(_openingCatalog)detail=[detail stringByAppendingString:@" Метки из каталога могут отличаться в другой версии серии. Автопропуск для них отключён; подтверждать вручную."];
+    NSString* detail=_openingOrigin.length?[NSString stringWithFormat:@"%@: %@ – %@.",_openingOrigin,openingClock(_openingStart),openingClock(_openingEnd)]:@"Кнопка появится по меткам или при распознавании уже известной заставки. Сначала полностью посмотри заставку с метками; кадры останутся на устройстве только как небольшие отпечатки. Без совпадения ничего не перематывается.";
+    if(_openingCatalog)detail=[detail stringByAppendingString:@" Метки из каталога могут отличаться в другой версии серии. Пропустить можно только кнопкой."];
     UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Опенинг" message:detail preferredStyle:UIAlertControllerStyleAlert];
     NSUserDefaults* prefs=NSUserDefaults.standardUserDefaults;
-    BOOL automatic=[prefs boolForKey:AutoOpeningKey];
-    [a addAction:[UIAlertAction actionWithTitle:automatic?@"Автопропуск подтверждённых: включён ✓":@"Автопропуск подтверждённых: выключен" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[prefs setBool:!automatic forKey:AutoOpeningKey];}]];
+    BOOL recognize=[prefs boolForKey:OpeningRecognitionKey];
+    [a addAction:[UIAlertAction actionWithTitle:recognize?@"Распознавание кадров: включено ✓":@"Распознавание кадров: выключено" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){
+        [prefs setBool:!recognize forKey:OpeningRecognitionKey];if(recognize){[self detachOpeningOutput];self->_fingerprintObserved.clear();self->_fingerprintRecent.clear();if(self->_openingInferred){self->_openingStart=0;self->_openingEnd=0;self->_openingDuration=0;self->_openingOrigin=nil;self->_openingInferred=NO;[self->_player_view_controller configureOpeningStart:0 end:0];[self tick];}}
+    }]];
     BOOL catalog=[prefs boolForKey:OpeningLookupKey];
     [a addAction:[UIAlertAction actionWithTitle:catalog?@"Поиск меток AniSkip: включён ✓":@"Поиск меток AniSkip: выключен" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){
         [prefs setBool:!catalog forKey:OpeningLookupKey];
@@ -824,16 +1100,7 @@ static BOOL openingChapterTitle(NSString* title) {
     for (NSString* label in [[_streams allKeys] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
         NSString* title = [label isEqualToString:_selected_quality] ? [label stringByAppendingString:@" ✓"] : label;
         [alert addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-            if ([label isEqualToString:self->_selected_quality]) return;
-            [self saveProgress:YES];
-            AVPlayer* player = self->_player_view_controller.player;
-            CMTime time = player.currentTime;
-            BOOL shouldPlay = player.timeControlStatus != AVPlayerTimeControlStatusPaused;
-            if (player.rate > 0) self->_speed = player.rate;
-            self->_selected_quality = label;
-            self->_selected_stream_url = self->_streams[label];
-            [[NSUserDefaults standardUserDefaults] setObject:label forKey:QualityKey];
-            [self replaceStream:self->_selected_stream_url time:time play:shouldPlay];
+            [self selectQuality:label];
         }]];
     }
     [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
@@ -843,12 +1110,7 @@ static BOOL openingChapterTitle(NSString* title) {
     UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Скорость воспроизведения" message:nil preferredStyle:UIAlertControllerStyleAlert];
     for (NSNumber* speed in @[@0.5,@0.75,@1.0,@1.25,@1.5,@1.75,@2.0]) {
         [alert addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@×%@",speed,(fabsf(speed.floatValue-_speed)<0.001f ? @" ✓" : @"")] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-            self->_speed = speed.floatValue;
-            [[NSUserDefaults standardUserDefaults] setFloat:self->_speed forKey:SpeedKey];
-            AVPlayer* player = self->_player_view_controller.player;
-            if (@available(iOS 16.0,*)) player.defaultRate = self->_speed;
-            if (player.timeControlStatus != AVPlayerTimeControlStatusPaused) player.rate = self->_speed;
-            [self refreshChrome];
+            [self selectSpeed:speed.floatValue];
         }]];
     }
     [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
@@ -870,7 +1132,7 @@ static BOOL openingChapterTitle(NSString* title) {
     AVPlayer* player=_player_view_controller.player;if(!player.currentItem||_loading||_preparingItem||!std::isfinite(target))return;
     double duration=CMTimeGetSeconds(player.currentItem.duration);
     target=fmax(0,target);if(std::isfinite(duration)&&duration>0)target=fmin(target,duration);
-    _seeking=YES;_finishedEpisode=NO;AVPlayerItem* item=player.currentItem;
+    _seeking=YES;_finishedEpisode=NO;_streamLastMovementAt=NSProcessInfo.processInfo.systemUptime;_fingerprintRecent.clear();AVPlayerItem* item=player.currentItem;
     [player seekToTime:CMTimeMakeWithSeconds(target,600) toleranceBefore:(exact?kCMTimeZero:CMTimeMakeWithSeconds(.1,600)) toleranceAfter:(exact?kCMTimeZero:CMTimeMakeWithSeconds(.1,600)) completionHandler:^(BOOL done){
         dispatch_async(dispatch_get_main_queue(),^{if(self->_player_view_controller.player.currentItem!=item)return;self->_seeking=NO;self->_previousTime=-1;if(done)[self saveProgress:YES];[self tick];});
     }];
@@ -887,25 +1149,25 @@ static BOOL openingChapterTitle(NSString* title) {
     return _positions[candidate];
 }
 -(void)moveEpisode:(NSInteger)offset {
-    if(_loading||_preparingItem||(!_player_view_controller.presentingViewController&&!_pip_active))return;
+    if(!_player_view_controller||(!_player_view_controller.presentingViewController&&!_pip_active))return;
     NSNumber* next=[self positionOffset:offset];if(next)[self loadEpisodeAt:next.longValue completion:nil];
 }
--(void)showAndRunPlayer { [self showViewController:_player_view_controller];if(!_preparingItem){[_player_view_controller.player play];_player_view_controller.player.rate=_speed;} }
+-(void)showAndRunPlayer { [self showViewController:_player_view_controller];if(!_preparingItem){_playbackWanted=YES;_streamLastMovementAt=NSProcessInfo.processInfo.systemUptime;[_player_view_controller.player play];_player_view_controller.player.rate=_speed;} }
 -(void)playWithURL:(NSURL*)url {
     if(!url)return;
     [self saveProgress:YES];[self removeObservers];[_player_view_controller.player pause];
     if(!_player_view_controller)_player_view_controller=[self newNativeView];
     _generation++;[self clearOpeningForItem];[_openingIdentityTask cancel];_openingIdentityTask=nil;++_releaseIdentityGeneration;_openingMALID=0;_releaseEpisodeCount=0;_positions=@[];_names=@{};_streams=@{};_selected_quality=nil;_source_position=-1;_releaseTitle=@"Anidelux";_playbackProfile=0;_speed=1.f;_skip=10;_hasPlayed=NO;_historyQueued=NO;_finishedEpisode=NO;_openingSkipped=NO;_loading=NO;
-    _selected_stream_url=url;[self showViewController:_player_view_controller];[self replaceStream:url time:kCMTimeZero play:YES];
+    _attemptedStreams=[NSMutableSet new];_fallbackCount=0;_selected_stream_url=url;[self showViewController:_player_view_controller];[self replaceStream:url time:kCMTimeZero play:YES];
 }
 -(UIViewController*)getPlayer { return _player_view_controller; }
 +(instancetype)sharedInstance {
     static PlayerController* instance;static dispatch_once_t once;
     dispatch_once(&once,^{instance=[PlayerController new];});return instance;
 }
--(void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController*)controller { _pip_active=YES;_restored_pip=NO; }
--(void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController*)controller { _pip_active=NO; if(!_restored_pip&&!_player_view_controller.presentingViewController)[self closePlayer];_restored_pip=NO; }
--(void)pictureInPictureController:(AVPictureInPictureController*)controller failedToStartPictureInPictureWithError:(NSError*)error {_pip_active=NO; }
+-(void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController*)controller { _pip_active=YES;_restored_pip=NO;[_player_view_controller setPiPActive:YES]; }
+-(void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController*)controller { _pip_active=NO;[_player_view_controller setPiPActive:NO]; if(!_restored_pip&&!_player_view_controller.presentingViewController)[self closePlayer];_restored_pip=NO; }
+-(void)pictureInPictureController:(AVPictureInPictureController*)controller failedToStartPictureInPictureWithError:(NSError*)error {_pip_active=NO;[_player_view_controller setPiPActive:NO]; }
 -(void)pictureInPictureController:(AVPictureInPictureController*)controller restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))completion {
     _restored_pip=YES;UIViewController* top=[self topController];
     if(!_player_view_controller){completion(NO);return;}

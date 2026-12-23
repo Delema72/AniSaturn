@@ -17,6 +17,7 @@
 @interface SegmentedPageViewController () <UIPageViewControllerDataSource, UIPageViewControllerDelegate, UIGestureRecognizerDelegate>
 @property(nonatomic, retain) UIScrollView* segments_scroll_view;
 @property(nonatomic, retain) UISegmentedControl* segmented_control;
+@property(nonatomic,strong) AniGlassView* segmentGlass;
 @property(nonatomic, retain) UIPageViewController* page_view_controller;
 @property(nonatomic, retain) UIGestureRecognizer* page_pan_gesture_recognizer;
 @property(nonatomic, retain) NSArray<UIViewController*>* page_view_controllers;
@@ -80,6 +81,8 @@
     }
     [self addChildViewController:_page_view_controller];
     
+    _segmentGlass=[[AniGlassView alloc] initWithInteractive:NO];_segmentGlass.userInteractionEnabled=NO;_segmentGlass.layer.cornerRadius=23;
+    _segmentGlass.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:_segmentGlass];
     [self.view addSubview:_segments_scroll_view];
     [_segments_scroll_view addSubview:_segmented_control];
     [self.view addSubview:_page_view_controller.view];
@@ -91,7 +94,11 @@
         [_segments_scroll_view.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [_segments_scroll_view.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12],
         [_segments_scroll_view.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
-        [_segments_scroll_view.heightAnchor constraintEqualToConstant:40],
+        [_segments_scroll_view.heightAnchor constraintEqualToConstant:46],
+        [_segmentGlass.leadingAnchor constraintEqualToAnchor:_segments_scroll_view.leadingAnchor],
+        [_segmentGlass.trailingAnchor constraintEqualToAnchor:_segments_scroll_view.trailingAnchor],
+        [_segmentGlass.topAnchor constraintEqualToAnchor:_segments_scroll_view.topAnchor],
+        [_segmentGlass.bottomAnchor constraintEqualToAnchor:_segments_scroll_view.bottomAnchor],
         
         [_segmented_control.topAnchor constraintEqualToAnchor:_segments_scroll_view.topAnchor],
         [_segmented_control.leadingAnchor constraintEqualToAnchor:_segments_scroll_view.leadingAnchor],
@@ -114,10 +121,10 @@
 }
 -(void)setupLayout {
     self.view.backgroundColor = [AppColorProvider backgroundColor];
-    _segmented_control.backgroundColor=[AppColorProvider foregroundColor1];_segmented_control.selectedSegmentTintColor=[AppColorProvider foregroundColor2];
+    _segmented_control.backgroundColor=UIColor.clearColor;_segmented_control.selectedSegmentTintColor=AniGlassSelectionColor();
     [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider textSecondaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
     [_segmented_control setTitleTextAttributes:@{NSForegroundColorAttributeName:[AppColorProvider primaryColor],NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
-    _segmented_control.layer.cornerRadius=16;_segmented_control.clipsToBounds=YES;
+    _segmented_control.layer.cornerRadius=23;_segmented_control.layer.cornerCurve=kCACornerCurveContinuous;_segmented_control.clipsToBounds=YES;
 }
 
 -(void)setDefaultPage:(UILongPressGestureRecognizer*)g {

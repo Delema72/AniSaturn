@@ -7,21 +7,22 @@
 
 #import <Foundation/Foundation.h>
 #import "AppColor.h"
+#import "AniDesign.h"
 
 static UIColor* RGB(unsigned int hex) {return [UIColor colorWithRed:((hex>>16)&255)/255.0 green:((hex>>8)&255)/255.0 blue:(hex&255)/255.0 alpha:1.0];}
 static BOOL deepBlack(){return [NSUserDefaults.standardUserDefaults boolForKey:@"ani.theme.deep"];}
 @implementation AppDefaultDarkTheme
 -(UIColor*)backgroundColor {
-    return RGB(deepBlack()?0x000000:0x121212);
+    return RGB(deepBlack()?0x000000:(AniWinterEnabled()?0x121419:0x121212));
 }
 -(UIColor*)foregroundColor1 {
-    return RGB(deepBlack()?0x141418:0x242424);
+    return RGB(deepBlack()?0x141418:(AniWinterEnabled()?0x23262E:0x242428));
 }
 -(UIColor*)foregroundColor2 {
-    return RGB(deepBlack()?0x202026:0x303030);
+    return RGB(deepBlack()?0x202026:(AniWinterEnabled()?0x303642:0x303037));
 }
 -(UIColor*)primaryColor {
-    return RGB(0xD6C6F0);
+    return RGB(AniWinterEnabled()?0xC5D9F6:0xD6C6F0);
 }
 -(UIColor*)secondaryColor {
     return [UIColor systemRedColor];
@@ -39,7 +40,7 @@ static BOOL deepBlack(){return [NSUserDefaults.standardUserDefaults boolForKey:@
     return RGB(0xF5F5FA);
 }
 -(UIColor*)textSecondaryColor {
-    return RGB(0xB9B7BE);
+    return RGB(0xC1C3CD);
 }
 -(UIColor*)textShyColor {
     return RGB(0x909095);
@@ -48,16 +49,16 @@ static BOOL deepBlack(){return [NSUserDefaults.standardUserDefaults boolForKey:@
 
 @implementation AppDefaultLightTheme
 -(UIColor*)backgroundColor {
-    return RGB(0xF5F5F9);
+    return RGB(AniWinterEnabled()?0xF0F4FA:0xF5F5F9);
 }
 -(UIColor*)foregroundColor1 {
     return RGB(0xFFFFFF);
 }
 -(UIColor*)foregroundColor2 {
-    return RGB(0xE9E9F2);
+    return RGB(AniWinterEnabled()?0xE1E9F5:0xE9E9F2);
 }
 -(UIColor*)primaryColor {
-    return RGB(0x6453BA);
+    return RGB(AniWinterEnabled()?0x365D93:0x6453BA);
 }
 -(UIColor*)secondaryColor {
     return [UIColor systemRedColor];

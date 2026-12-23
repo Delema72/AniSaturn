@@ -1,4 +1,6 @@
 #import "AniDesign.h"
+#import "AppColor.h"
+#import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
 #include <cmath>
 BOOL AniAnimationsEnabled(void) {
@@ -11,6 +13,70 @@ BOOL AniWinterEnabled(void){
     return (c.month==12&&c.day>=15)||(c.month==1&&c.day<=10);
 }
 void AniDesignChanged(void){[[NSNotificationCenter defaultCenter] postNotificationName:@"AnideluxDesignChanged" object:nil];}
+BOOL AniReduceTransparency(void){
+    return UIAccessibilityIsReduceTransparencyEnabled() || [NSUserDefaults.standardUserDefaults boolForKey:@"ani.design.opaque"];
+}
+BOOL AniNativeGlassAvailable(void){
+    Class glass=NSClassFromString(@"UIGlassEffect");
+    return glass!=Nil&&[glass respondsToSelector:NSSelectorFromString(@"effectWithStyle:")];
+}
+static UIVisualEffect* AniMakeGlassEffect(BOOL interactive){
+    if(AniReduceTransparency())return nil;
+    // Public iOS 26 selectors, checked at runtime for iOS 14/SDK 16 compatibility.
+    // Avoid a hard link to UIGlassEffect on older systems.
+    Class glass=NSClassFromString(@"UIGlassEffect");SEL make=NSSelectorFromString(@"effectWithStyle:");
+    if(glass&&[glass respondsToSelector:make]){
+        typedef id(*EffectFactory)(id,SEL,NSInteger);
+        id effect=((EffectFactory)objc_msgSend)((id)glass,make,0); // UIGlassEffectStyleRegular
+        SEL inter=NSSelectorFromString(@"setInteractive:");
+        if([effect respondsToSelector:inter]){
+            typedef void(*EffectInteractive)(id,SEL,BOOL);
+            ((EffectInteractive)objc_msgSend)(effect,inter,interactive);
+        }
+        if([effect isKindOfClass:UIVisualEffect.class])return effect;
+    }
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+}
+UIColor* AniGlassSelectionColor(void){
+    return [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* t){
+        if(t.userInterfaceStyle==UIUserInterfaceStyleDark)return [UIColor colorWithRed:.35 green:.31 blue:.41 alpha:1];
+        return [UIColor colorWithRed:.88 green:.84 blue:.95 alpha:1];
+    }];
+}
+void AniStyleCard(UIView* view,CGFloat radius){
+    if(!view)return;
+    view.backgroundColor=[AppColorProvider foregroundColor1];
+    view.layer.cornerRadius=radius;view.layer.cornerCurve=kCACornerCurveContinuous;
+    view.layer.borderWidth=1.0/UIScreen.mainScreen.scale;
+    view.layer.borderColor=[UIColor colorWithWhite:.63 alpha:.19].CGColor;
+    view.clipsToBounds=YES;
+}
+@interface AniGlassView ()
+@property(nonatomic) BOOL aniInteractive;
+@end
+@implementation AniGlassView
+-(instancetype)initWithInteractive:(BOOL)interactive{
+    self=[super initWithEffect:nil];if(!self)return nil;
+    _aniInteractive=interactive;self.layer.cornerCurve=kCACornerCurveContinuous;
+    self.layer.borderWidth=1.0/UIScreen.mainScreen.scale;self.clipsToBounds=YES;
+    [self refreshGlass];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onGlassChanged:) name:@"AnideluxDesignChanged" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onGlassChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    return self;
+}
+-(void)onGlassChanged:(NSNotification*)notification{[self refreshGlass];}
+-(void)refreshGlass{
+    BOOL opaque=AniReduceTransparency();self.effect=AniMakeGlassEffect(_aniInteractive);
+    Class glass=NSClassFromString(@"UIGlassEffect");
+    BOOL native=(!opaque)&&glass&&[self.effect isKindOfClass:glass];
+    self.contentView.backgroundColor=[[AppColorProvider foregroundColor1] colorWithAlphaComponent:opaque?1.0:(native?.16:.58)];
+    self.layer.borderColor=[UIColor colorWithWhite:.72 alpha:opaque?.21:.28].CGColor;
+}
+-(void)traitCollectionDidChange:(UITraitCollection*)previous{
+    [super traitCollectionDidChange:previous];
+    if([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previous])[self refreshGlass];
+}
+@end
 @implementation AniSnowView {
     CAEmitterLayer* _snow;
 }

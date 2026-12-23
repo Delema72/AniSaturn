@@ -4,9 +4,9 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
-      xcode: 16.4
+      xcode: 26.3
       vars:
-        APP_VERSION: "2.6.0"
+        APP_VERSION: "2.7.0"
         BUNDLE_ID: "delta.cion.anisaturn"
     scripts:
       - name: Check Xcode and CMake
@@ -16,6 +16,13 @@ workflows:
           xcrun --sdk iphoneos --show-sdk-version
           command -v cmake >/dev/null || brew install cmake
           cmake --version
+      - name: Test opening recognition and video geometry
+        script: |
+          set -euo pipefail
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Releases tests/ani_opening_timing.cpp -o /tmp/anidelux-opening
+          /tmp/anidelux-opening
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Releases tests/ani_cinema_geometry.cpp -o /tmp/anidelux-geometry
+          /tmp/anidelux-geometry
       - name: Configure CMake
         script: |
           set -euo pipefail

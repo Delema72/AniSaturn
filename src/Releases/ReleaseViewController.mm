@@ -954,7 +954,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     _note_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     _note_label.adjustsFontForContentSizeCategory=YES;
     _noteCard=[UIView new];_noteCard.layer.cornerRadius=22;_noteCard.layer.cornerCurve=kCACornerCurveContinuous;
-    _noteCard.backgroundColor=[AppColorProvider foregroundColor1];_noteCard.layoutMargins=UIEdgeInsetsMake(15,16,15,16);
+    AniStyleCard(_noteCard,24);_noteCard.layoutMargins=UIEdgeInsetsMake(15,16,15,16);
     [_noteCard addSubview:_note_label];_note_label.translatesAutoresizingMaskIntoConstraints=NO;
     NSLayoutConstraint* noteBottom=[_note_label.bottomAnchor constraintEqualToAnchor:_noteCard.layoutMarginsGuide.bottomAnchor];noteBottom.priority=UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
@@ -978,7 +978,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     _author_info_view = [[ReleaseNamedImageView alloc] initWithImage:[UIImage systemImageNamed:@"person.3"]];
     
     _description_label = [ExpandableLabel new];
-    _description_label.backgroundColor=[AppColorProvider foregroundColor1];
+    AniStyleCard(_description_label,24);
     _description_label.layoutMargins=UIEdgeInsetsMake(16,16,16,16);
     _description_label.layer.cornerRadius=22;_description_label.layer.cornerCurve=kCACornerCurveContinuous;
     
@@ -1065,8 +1065,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     for (NamedSectionView* named_section : _named_sections) {
         [_content_stack_view addArrangedSubview:named_section];
         named_section.layoutMargins = UIEdgeInsetsMake(13, 0, 13, 0);
-        named_section.backgroundColor=[AppColorProvider foregroundColor1];
-        named_section.layer.cornerRadius=24;named_section.layer.cornerCurve=kCACornerCurveContinuous;named_section.clipsToBounds=YES;
+        AniStyleCard(named_section,25);
         named_section.translatesAutoresizingMaskIntoConstraints = NO;
         [named_section.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active = YES;
     }
@@ -1139,10 +1138,10 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     _release_image_view.backgroundColor = [AppColorProvider foregroundColor1];
     _title_label.textColor = [AppColorProvider textColor];
     _orig_title_label.textColor = [AppColorProvider primaryColor];
-    _add_list_button.backgroundColor = [AppColorProvider foregroundColor1];
+    AniStyleCard(_add_list_button,21);
     _add_list_button.tintColor = [AppColorProvider primaryColor];
     [_add_list_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
-    _bookmark_button.backgroundColor = [AppColorProvider foregroundColor1];
+    AniStyleCard(_bookmark_button,21);
     _bookmark_button.tintColor = [AppColorProvider primaryColor];
     [_bookmark_button setTitleColor:[AppColorProvider textColor] forState:UIControlStateNormal];
     _play_button.backgroundColor = [AppColorProvider primaryColor];

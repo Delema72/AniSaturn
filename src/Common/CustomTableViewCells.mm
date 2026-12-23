@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "CustomTableViewCells.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 
 @interface TextFieldTableViewCell () <UITextFieldDelegate>
 @property(nonatomic, retain) UITextField* text_field;
@@ -129,11 +130,11 @@
 -(void)setup {
     _image_view = [UIImageView new];
     _image_view.clipsToBounds = YES;
-    _image_view.layer.cornerRadius = 8;
+    _image_view.layer.cornerRadius = 18;_image_view.layer.cornerCurve=kCACornerCurveContinuous;
     _image_view.contentMode = UIViewContentModeCenter;
     
-    _name_label = [UILabel new];
-    _content_label = [UILabel new];
+    _name_label = [UILabel new];_name_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];_name_label.adjustsFontForContentSizeCategory=YES;
+    _content_label = [UILabel new];_content_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];_content_label.adjustsFontForContentSizeCategory=YES;
     _arrow_image_view = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
     
     [self addSubview:_image_view];

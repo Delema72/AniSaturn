@@ -66,7 +66,7 @@ static NSString* channelTitle(const anixart::Article::Ptr& a){return a&&a->chann
 @implementation AniFeedViewController
 -(instancetype)init{return [super initWithStyle:UITableViewStyleInsetGrouped];}
 -(void)viewDidLoad{
-    [super viewDidLoad];self.title=@"Лента";self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=140;
+    [super viewDidLoad];self.title=@"Лента";self.tableView.backgroundColor=[AppColorProvider backgroundColor];self.tableView.separatorColor=[[AppColorProvider textShyColor] colorWithAlphaComponent:.15];self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=140;
     self.refreshControl=[UIRefreshControl new];[self.refreshControl addTarget:self action:@selector(refreshFeed) forControlEvents:UIControlEventValueChanged];[self refreshFeed];
 }
 -(void)setFilterQuery:(NSString*)query{_filterQuery=[query copy];[self applyFilter];}

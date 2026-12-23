@@ -9,6 +9,7 @@
 #import "ReleasesCollectionViewController.h"
 #import "LoadableView.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 #import "ReleaseTableViewCell.h"
 #import "StringCvt.h"
 #import "ReleaseViewController.h"
@@ -51,7 +52,7 @@
 -(void)setup {
     _image_view = [LoadableImageView new];
     _image_view.clipsToBounds = YES;
-    _image_view.layer.cornerRadius = 14;
+    _image_view.layer.cornerRadius = 21;_image_view.layer.cornerCurve=kCACornerCurveContinuous;
     _image_view.contentMode = UIViewContentModeScaleAspectFill;
     
     _title_label = [UILabel new];
@@ -108,7 +109,8 @@
     ]];
 }
 -(void)setupLayout {
-    _image_view.backgroundColor = [AppColorProvider foregroundColor1];
+    AniStyleCard(self.contentView,23);
+    _image_view.backgroundColor = [AppColorProvider foregroundColor2];
     _title_label.textColor = [AppColorProvider textColor];
     _episode_count_label.textColor = [AppColorProvider textSecondaryColor];
 }
@@ -231,7 +233,8 @@
     ]];
 }
 -(void)setupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
+    self.view.backgroundColor = self.is_container_view_controller?UIColor.clearColor:[AppColorProvider backgroundColor];
+    _collection_view.backgroundColor=UIColor.clearColor;
 }
 
 -(void)setHeaderView:(UIView*)header_view {

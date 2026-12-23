@@ -3,6 +3,8 @@
 
 @interface AniNativePlayerViewController : UIViewController
 @property(nonatomic,strong) AVPlayer* player;
+@property(nonatomic,copy) NSArray<NSString*>* qualityChoices;
+@property(nonatomic,copy) NSArray<NSDictionary*>* episodeChoices;
 @property(nonatomic,readonly) AVPlayerLayer* playerLayer;
 @property(nonatomic,copy) void (^actionHandler)(NSString* action);
 @property(nonatomic,copy) void (^seekHandler)(double fraction);
@@ -13,4 +15,5 @@
 -(void)flashSeek:(NSInteger)seconds;
 -(void)toggleVideoFit;
 -(void)showControls;
+-(void)setPiPActive:(BOOL)active;
 @end

@@ -18,4 +18,26 @@ int main() {
     assert(!databaseMatches({10,400},1440,1440));
     assert(!databaseMatches({5,8},1440,1440));
     assert(!databaseMatches({1350,1440},1440,1440));
+
+    // Repeated pictures in a later episode can be shifted by arbitrary timings.
+    auto synthetic=[](uint64_t n){n+=0x9e3779b97f4a7c15ull;n=(n^(n>>30))*0xbf58476d1ce4e5b9ull;n=(n^(n>>27))*0x94d049bb133111ebull;return n^(n>>31);};
+    std::vector<Sample> intro;
+    for(int i=0;i<120;++i)intro.push_back({40+i*.5,{synthetic(i),synthetic(i+1000),110}});
+    auto ref=learn(1,{40,100},1400,intro);
+    assert(validTemplate(ref));
+    auto partial=intro;partial.erase(partial.begin()+10,partial.end());
+    assert(!validTemplate(learn(1,{40,100},1400,partial)));
+    std::vector<Sample> recent;
+    for(int i=13;i<30;++i)recent.push_back({87+i*.5,intro[i].frame});
+    auto matched=match(recent,ref,1400);
+    assert(valid(matched,1400)&&std::abs(matched.start-87)<.1&&std::abs(matched.end-147)<.1);
+    // Same sequence with slight sampling jitter and one noisy frame.
+    for(auto& x:recent)x.time+=.12;
+    recent[2].frame.horizontal^=0xcccc;
+    matched=match(recent,ref,1400);
+    assert(valid(matched,1400)&&std::abs(matched.end-147.12)<.5);
+    for(auto& x:recent)x.frame={123,456,110};
+    assert(!valid(match(recent,ref,1400),1400));
+    uint8_t blank[81]={};Frame f{};
+    assert(!fingerprint(blank,f));
 }

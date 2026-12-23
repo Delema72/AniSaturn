@@ -9,6 +9,7 @@
 #import "ProfileViewController.h"
 #import "SettingsProfileViewController.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 #import "LoadableView.h"
 #import "LibanixartApi.h"
 #import "AppDataController.h"
@@ -229,7 +230,7 @@
 }
 
 -(void)setupLayout {
-    self.backgroundColor = [AppColorProvider foregroundColor1];
+    AniStyleCard(self,20);
     _count_label.textColor = [AppColorProvider textColor];
     _name_label.textColor = [AppColorProvider textSecondaryColor];
 }
@@ -262,7 +263,8 @@
 -(void)setup {
     _stats_stack_view = [UIStackView new];
     _stats_stack_view.axis = UILayoutConstraintAxisHorizontal;
-    _stats_stack_view.distribution = UIStackViewDistributionEqualSpacing;
+    _stats_stack_view.distribution = UIStackViewDistributionFillEqually;
+    _stats_stack_view.spacing=5;
     _stats_stack_view.alignment = UIStackViewAlignmentFill;
     
     _comment_count_stat_button = [[ProfileStatsButton alloc] initWithName:NSLocalizedString(@"app.profile.stats_block.comment_count.name", "")];
@@ -859,14 +861,15 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _content_stack_view.axis = UILayoutConstraintAxisVertical;
     _content_stack_view.distribution = UIStackViewDistributionEqualSpacing;
     _content_stack_view.alignment = UIStackViewAlignmentCenter;
-    _content_stack_view.spacing = 5;
-    _content_stack_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 8, 0, 8);
+    _content_stack_view.spacing = 11;
+    _content_stack_view.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 14, 24, 14);
+    _content_stack_view.layoutMarginsRelativeArrangement=YES;
     
     _avatar_image_view = [LoadableImageView new];
     _avatar_image_view.clipsToBounds = YES;
-    _avatar_image_view.layer.cornerRadius = 44;_avatar_image_view.layer.borderWidth=2;_avatar_image_view.layer.borderColor=[AppColorProvider primaryColor].CGColor;
+    _avatar_image_view.layer.cornerRadius = 53;_avatar_image_view.layer.borderWidth=2;_avatar_image_view.layer.borderColor=[AppColorProvider primaryColor].CGColor;
     
-    _username_label = [UILabel new];
+    _username_label = [UILabel new];_username_label.font=[UIFont systemFontOfSize:24 weight:UIFontWeightBold];_username_label.textAlignment=NSTextAlignmentCenter;_username_label.numberOfLines=0;
     
     _custom_status_label = [UILabel new];
     _custom_status_label.numberOfLines = 0;
@@ -895,14 +898,14 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [weak_self onListsShowAllPressed];
     }];
     _lists_section_view.relative_index = 1;
-    _lists_section_view.layoutMargins = UIEdgeInsetsMake(0, 0, 0, 0);
+    _lists_section_view.layoutMargins = UIEdgeInsetsMake(13, 0, 13, 0);AniStyleCard(_lists_section_view,25);
     
     _watch_dynamics_view = [ProfileWatchDynamicsView new];
     _watch_dynamics_view.layoutMargins = UIEdgeInsetsZero;
     
     _watch_dynamics_section_view = [[RelativeNamedSectionView alloc] initWithName:NSLocalizedString(@"app.profile.watch_dynamics", "") view:_watch_dynamics_view];
     _watch_dynamics_section_view.relative_index = 3;
-    _watch_dynamics_section_view.layoutMargins = UIEdgeInsetsMake(0, 0, 0, 0);
+    _watch_dynamics_section_view.layoutMargins = UIEdgeInsetsMake(13, 0, 13, 0);AniStyleCard(_watch_dynamics_section_view,25);
     
     _named_sections_view = [NamedSectionsStackView new];
     _named_sections_view.axis = UILayoutConstraintAxisVertical;
@@ -918,7 +921,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [_content_stack_view addArrangedSubview:_roles_view];
     [_content_stack_view addArrangedSubview:_status_label];
     [_content_stack_view addArrangedSubview:_stats_view];
-    [_content_stack_view addArrangedSubview:_actions_view];
+    if(_actions_view)[_content_stack_view addArrangedSubview:_actions_view];
     [_content_stack_view addArrangedSubview:_named_sections_view];
     [_named_sections_view addRelativeNamedSection:_lists_section_view];
     [_named_sections_view addRelativeNamedSection:_watch_dynamics_section_view];
@@ -939,8 +942,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [_content_stack_view.widthAnchor constraintEqualToAnchor:_scroll_view.widthAnchor],
         [_content_stack_view.bottomAnchor constraintEqualToAnchor:_scroll_view.bottomAnchor],
         
-        [_avatar_image_view.heightAnchor constraintEqualToConstant:88],
-        [_avatar_image_view.widthAnchor constraintEqualToConstant:88],
+        [_avatar_image_view.heightAnchor constraintEqualToConstant:106],
+        [_avatar_image_view.widthAnchor constraintEqualToConstant:106],
         
         [_roles_view.heightAnchor constraintEqualToConstant:60],
         [_roles_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
@@ -948,7 +951,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [_custom_status_label.widthAnchor constraintLessThanOrEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_status_label.widthAnchor constraintLessThanOrEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_stats_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_named_sections_view.widthAnchor constraintEqualToAnchor:_content_stack_view.widthAnchor],
+        [_named_sections_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
     ]];
     [NSLayoutConstraint activateConstraints:optional_constraints];
     

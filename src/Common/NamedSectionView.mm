@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "NamedSectionView.h"
 #import "AppColor.h"
+#import "AniDesign.h"
 
 @interface NamedSectionView ()
 @property(nonatomic, retain) NSString* name;
@@ -46,7 +47,7 @@
 -(void)setup {
     _name_label = [UILabel new];
     _name_label.text = _name;
-    _name_label.font = [UIFont systemFontOfSize:22];
+    _name_label.font = [UIFont systemFontOfSize:21 weight:UIFontWeightSemibold];
     
     _show_all_button = [UIButton new];
     [_show_all_button setTitle:NSLocalizedString(@"app.common.named_section.show_all", "") forState:UIControlStateNormal];
