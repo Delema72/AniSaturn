@@ -11,6 +11,7 @@
 #import "AppColor.h"
 #import "AppDataController.h"
 #import "AniSocialLists.h"
+#import "AniAccountParity.h"
 #import "TimeCvt.h"
 #import "StringCvt.h"
 
@@ -208,20 +209,7 @@
     [table_view deselectRowAtIndexPath:index_path animated:YES];
     
     if(section==1&&row==4){[self.navigationController pushViewController:[[AniSocialLists alloc] initWithProfileID:[[AppDataController sharedInstance] getMyProfileID] kind:AniSocialListBlocked] animated:YES];return;}
-    if(section==0&&row==2){
-        __block anixart::Profile::Ptr profile;
-        [_api_proxy asyncCall:^BOOL(anixart::Api* api){profile=api->profiles().get_profile([[AppDataController sharedInstance] getMyProfileID]).first;return !profile;} completion:^(BOOL failed){
-            NSString* msg=@"Не удалось получить состояние аккаунта.";
-            if(!failed&&profile){
-                if(profile->is_perm_banned)msg=@"Аккаунт заблокирован бессрочно";
-                else if(profile->is_banned)msg=[NSString stringWithFormat:@"Аккаунт заблокирован до %@",[NSDateFormatter localizedStringFromDate:anix_time_point_to_nsdate(profile->ban_expires) dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]];
-                else msg=@"Нет действующей блокировки.";
-                if(profile->is_banned&&!profile->ban_reason.empty())msg=[msg stringByAppendingFormat:@"\nПричина: %@",TO_NSSTRING(profile->ban_reason)];
-                msg=[msg stringByAppendingString:@"\n\nИстория модерации и число прошлых нарушений недоступны."];
-            }
-            UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Здоровье аккаунта" message:msg preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
-        }];return;
-    }
+    if(section==0&&row==2){[self.navigationController pushViewController:[[AniAccountHealth alloc] initWithStyle:UITableViewStyleInsetGrouped] animated:YES];return;}
     if(section==0){
         UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Управление аккаунтом" message:@"Смена почты и пароля требует поддерживаемой процедуры подтверждения. Пока выполняйте её в официальном клиенте." preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
     }

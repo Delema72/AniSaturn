@@ -27,6 +27,7 @@
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
 #import "AniUpdatesViewController.h"
+#import "AniAccountParity.h"
 #import "AniDesign.h"
 #import "AniBrandLogo.h"
 #import "AniContinueBanner.h"
@@ -396,7 +397,7 @@
 }
 -(void)clearFeedFilter{[_feedController setFilterQuery:@""];_feedSearch.navigationItem.leftBarButtonItem=nil;}
 -(void)openRequests {
-    [(UINavigationController*)self.selectedViewController pushViewController:[AniUpdatesViewController new] animated:AniAnimationsEnabled()];
+    [(UINavigationController*)self.selectedViewController pushViewController:[[AniNotificationHistory alloc] initWithStyle:UITableViewStyleInsetGrouped] animated:AniAnimationsEnabled()];
 }
 -(void)profileMenu:(UILongPressGestureRecognizer*)g {
     if(g.state!=UIGestureRecognizerStateBegan)return;

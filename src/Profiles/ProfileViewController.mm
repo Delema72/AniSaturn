@@ -35,6 +35,8 @@
 #import "ProfileListsPageViewController.h"
 #import "NamedSectionsStackView.h"
 #import "AniSocialLists.h"
+#import "AniAccountParity.h"
+#import "AniAccountRequests.h"
 
 @class ProfileStatsBlockView;
 @class ProfileActionsView;
@@ -171,6 +173,15 @@
 @property(nonatomic,strong) UILabel* summaryLabel;
 @property(nonatomic,strong) UIView* summaryCard;
 @property(nonatomic,strong) UIStackView* summaryBar;
+@property(nonatomic,strong) UIScrollView* showcaseTabs;
+@property(nonatomic,strong) UIStackView* showcaseRow;
+@property(nonatomic,strong) NSArray<UIButton*>* tabButtons;
+@property(nonatomic,strong) UILabel* previewLabel;
+@property(nonatomic,strong) UIButton* previewAction;
+@property(nonatomic,strong) UIStackView* previewCard;
+@property(nonatomic) NSInteger activeSection,lastPinned;
+@property(nonatomic,strong) NSArray* sectionOrder;
+@property(nonatomic,strong) NSDictionary* rawProfile;
 @property(nonatomic, retain) UIButton* action_button;
 
 @property(nonatomic, retain) ProfileStatsBlockView* stats_view;
@@ -1024,6 +1035,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
             [edit.heightAnchor constraintEqualToConstant:44]
         ]];
     }
+    UIButton* profileOptions=[UIButton buttonWithType:UIButtonTypeSystem];[profileOptions setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];profileOptions.accessibilityLabel=@"Действия профиля";AniStyleCard(profileOptions,20);profileOptions.translatesAutoresizingMaskIntoConstraints=NO;[profileOptions addTarget:self action:@selector(profileMenuFromHero:) forControlEvents:UIControlEventTouchUpInside];[hero addSubview:profileOptions];[NSLayoutConstraint activateConstraints:@[[profileOptions.topAnchor constraintEqualToAnchor:hero.topAnchor constant:10],[profileOptions.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor constant:12],[profileOptions.widthAnchor constraintEqualToConstant:44],[profileOptions.heightAnchor constraintEqualToConstant:44]]];
     [_content_stack_view addArrangedSubview:hero];
     [NSLayoutConstraint activateConstraints:@[
         [hero.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
@@ -1041,15 +1053,27 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [identity.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-18]
     ]];
     [_content_stack_view addArrangedSubview:_stats_view];
-    UIButton* showcase=[UIButton buttonWithType:UIButtonTypeSystem];
-    [showcase setTitle:@"Витрина профиля" forState:UIControlStateNormal];
-    [showcase setImage:[UIImage systemImageNamed:@"square.grid.2x2"] forState:UIControlStateNormal];
-    [showcase addTarget:self action:@selector(openShowcase:) forControlEvents:UIControlEventTouchUpInside];
-    AniStyleCard(showcase,20);
-    showcase.translatesAutoresizingMaskIntoConstraints=NO;
-    [_content_stack_view addArrangedSubview:showcase];
-    [showcase.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active=YES;
-    [showcase.heightAnchor constraintGreaterThanOrEqualToConstant:48].active=YES;
+    _lastPinned=-1;_activeSection=0;_sectionOrder=@[@0,@1,@2,@3,@4,@5];
+    _showcaseTabs=[UIScrollView new];_showcaseTabs.showsHorizontalScrollIndicator=NO;_showcaseTabs.translatesAutoresizingMaskIntoConstraints=NO;
+    UIStackView* tabRow=[UIStackView new];_showcaseRow=tabRow;tabRow.axis=UILayoutConstraintAxisHorizontal;tabRow.spacing=8;tabRow.translatesAutoresizingMaskIntoConstraints=NO;[_showcaseTabs addSubview:tabRow];
+    NSMutableArray* buttons=[NSMutableArray array];NSArray* names=@[@"Статистика",@"Оценки",@"Коллекции",@"Комментарии",@"Видео",@"Значки"];
+    for(NSInteger i=0;i<names.count;i++){UIButton* button=[UIButton buttonWithType:UIButtonTypeSystem];[button setTitle:names[i] forState:UIControlStateNormal];button.tag=i;button.contentEdgeInsets=UIEdgeInsetsMake(9,12,9,12);button.titleLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];AniStyleCard(button,17);[button addTarget:self action:@selector(selectSection:) forControlEvents:UIControlEventTouchUpInside];[buttons addObject:button];[tabRow addArrangedSubview:button];}
+    _tabButtons=buttons;
+    [_content_stack_view addArrangedSubview:_showcaseTabs];
+    [NSLayoutConstraint activateConstraints:@[
+        [_showcaseTabs.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_showcaseTabs.heightAnchor constraintEqualToConstant:48],
+        [tabRow.leadingAnchor constraintEqualToAnchor:_showcaseTabs.contentLayoutGuide.leadingAnchor],
+        [tabRow.trailingAnchor constraintEqualToAnchor:_showcaseTabs.contentLayoutGuide.trailingAnchor],
+        [tabRow.topAnchor constraintEqualToAnchor:_showcaseTabs.contentLayoutGuide.topAnchor],
+        [tabRow.bottomAnchor constraintEqualToAnchor:_showcaseTabs.contentLayoutGuide.bottomAnchor],
+        [tabRow.heightAnchor constraintEqualToAnchor:_showcaseTabs.frameLayoutGuide.heightAnchor]
+    ]];
+    _previewLabel=[UILabel new];_previewLabel.numberOfLines=0;_previewLabel.textColor=[AppColorProvider textColor];_previewLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _previewAction=[UIButton buttonWithType:UIButtonTypeSystem];[_previewAction setTitle:@"Открыть все" forState:UIControlStateNormal];[_previewAction addTarget:self action:@selector(openSelectedSection:) forControlEvents:UIControlEventTouchUpInside];
+    _previewCard=[[UIStackView alloc] initWithArrangedSubviews:@[_previewLabel,_previewAction]];_previewCard.axis=UILayoutConstraintAxisVertical;_previewCard.spacing=12;_previewCard.layoutMargins=UIEdgeInsetsMake(16,16,16,16);_previewCard.layoutMarginsRelativeArrangement=YES;AniStyleCard(_previewCard,24);_previewCard.translatesAutoresizingMaskIntoConstraints=NO;
+    [_content_stack_view addArrangedSubview:_previewCard];[_previewCard.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active=YES;_previewCard.hidden=YES;
+    if(_is_my_profile){UIButton* config=[UIButton buttonWithType:UIButtonTypeSystem];[config setTitle:@"Настройки витрины" forState:UIControlStateNormal];[config addTarget:self action:@selector(openShowcaseSettings:) forControlEvents:UIControlEventTouchUpInside];[_content_stack_view addArrangedSubview:config];}
     _summaryCard=[UIView new]; AniStyleCard(_summaryCard,24);
     _summaryLabel=[UILabel new]; _summaryLabel.numberOfLines=0;
     _summaryLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -1117,6 +1141,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     NSURL* avatar_url = [NSURL URLWithString:TO_NSSTRING(_profile->avatar_url)];
     [_avatar_image_view tryLoadImageWithURL:avatar_url];
     
+    for(UIView* v in @[_summaryCard,_previewCard,_named_sections_view]){v.userInteractionEnabled=YES;for(NSNumber* d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight)]){UISwipeGestureRecognizer* g=[[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipeSection:)];g.direction=(UISwipeGestureRecognizerDirection)d.integerValue;[v addGestureRecognizer:g];}}
     _is_ui_inited = YES;
 }
 
@@ -1242,6 +1267,9 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
             [_history_section_view removeFromSuperview];
         }
     }
+    [self applyShowcase];
+    long long ident=static_cast<int64_t>(_profile->id);
+    AniAccountRequest([NSString stringWithFormat:@"/profile/%lld",ident],nil,^(NSDictionary* d){NSDictionary* p=AniDict(d[@"profile"]);if(![p[@"id"] isKindOfClass:NSNumber.class]||[p[@"id"] longLongValue]!=ident||!self->_profile||static_cast<int64_t>(self->_profile->id)!=ident)return;self.rawProfile=p;NSInteger pinned=[p[@"pinned_section_id"] isKindOfClass:NSNumber.class]?[p[@"pinned_section_id"] integerValue]:0;if(pinned<0||pinned>5)pinned=0;if(self.lastPinned!=pinned){self.lastPinned=pinned;self.activeSection=pinned;NSMutableArray* order=[NSMutableArray arrayWithObject:@(pinned)];for(NSInteger i=0;i<6;i++)if(i!=pinned)[order addObject:@(i)];self.sectionOrder=order;UIStackView* row=self.showcaseRow;for(UIButton* button in self.tabButtons){[row removeArrangedSubview:button];[button removeFromSuperview];}for(NSNumber* i in order)[row addArrangedSubview:self.tabButtons[i.integerValue]];}[self applyShowcase];});
 }
 
 -(void)loadProfile {
@@ -1386,21 +1414,46 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [self.navigationController pushViewController:[[CommentRepliesViewController alloc] initWithReplyToComment:comment] animated:YES];
 }
 
--(void)openShowcase:(UIButton*)sender {
-    UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Витрина" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    if(_is_my_profile||!_profile->is_stats_hidden){
-        [a addAction:[UIAlertAction actionWithTitle:@"Статистика" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self->_scroll_view scrollRectToVisible:[self->_summaryCard convertRect:self->_summaryCard.bounds toView:self->_scroll_view] animated:YES];}]];
-        [a addAction:[UIAlertAction actionWithTitle:@"Оценки" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self onVotesShowAllPressed];}]];
-    }
-    [a addAction:[UIAlertAction actionWithTitle:@"Коллекции" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self didCollectionsPressedForProfileStatsBlockView:nil];}]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Комментарии" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self didCommentsPressedForProfileStatsBlockView:nil];}]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Видео" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self didVideosPressedForProfileStatsBlockView:nil];}]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
-    a.popoverPresentationController.sourceView=sender;a.popoverPresentationController.sourceRect=sender.bounds;
-    [self presentViewController:a animated:YES completion:nil];
+-(void)selectSection:(UIButton*)sender{_activeSection=sender.tag;[self applyShowcase];}
+-(void)swipeSection:(UISwipeGestureRecognizer*)g{NSInteger index=[_sectionOrder indexOfObject:@(_activeSection)];if(index==NSNotFound)return;NSInteger next=index+(g.direction==UISwipeGestureRecognizerDirectionLeft?1:-1);if(next>=0&&next<_sectionOrder.count){_activeSection=[_sectionOrder[next] integerValue];[self applyShowcase];}}
+-(void)openShowcaseSettings:(UIButton*)sender{[self.navigationController pushViewController:[[AniShowcaseSettings alloc] initWithStyle:UITableViewStyleInsetGrouped] animated:YES];}
+-(void)applyShowcase {
+    if(!_profile||!_tabButtons.count)return;
+    for(UIButton* b in _tabButtons){b.backgroundColor=b.tag==_activeSection?[AppColorProvider foregroundColor1]:[AppColorProvider foregroundColor2];[b setTitleColor:b.tag==_activeSection?[AppColorProvider primaryColor]:[AppColorProvider textColor] forState:UIControlStateNormal];b.accessibilityTraits=b.tag==_activeSection?UIAccessibilityTraitSelected|UIAccessibilityTraitButton:UIAccessibilityTraitButton;}
+    UIButton* current=_tabButtons[_activeSection];[_showcaseTabs layoutIfNeeded];[_showcaseTabs scrollRectToVisible:[current convertRect:current.bounds toView:_showcaseTabs] animated:AniAnimationsEnabled()];
+    BOOL privateStats=!_is_my_profile&&_profile->is_stats_hidden;
+    BOOL privateCounts=!_is_my_profile&&_profile->is_counts_hidden;
+    _summaryCard.hidden=_activeSection!=0||privateStats;
+    _lists_section_view.hidden=_activeSection!=0||privateStats||privateCounts;
+    _watch_dynamics_section_view.hidden=_activeSection!=0||privateStats;
+    _history_section_view.hidden=_activeSection!=0||privateStats;
+    _votes_section_view.hidden=_activeSection!=1||privateStats;
+    _named_sections_view.hidden=(_activeSection>1)||(_activeSection==1&&(_profile->votes.empty()||privateStats))||(_activeSection==0&&privateStats);
+    _previewCard.hidden=_activeSection==0&&!privateStats||_activeSection==1&&!privateStats&&!_profile->votes.empty();
+    _previewAction.hidden=(_activeSection==0)||(_activeSection==1&&privateStats);
+    NSMutableArray* rows=[NSMutableArray array];
+    if(privateStats&&_activeSection<=1)[rows addObject:@"Статистика скрыта пользователем"];
+    else if(_activeSection==1)[rows addObject:@"Оценки"];
+    else if(_activeSection==2){for(auto& c:_profile->collections_preview)if(c&&rows.count<4)[rows addObject:TO_NSSTRING(c->title)];}
+    else if(_activeSection==3){for(auto& c:_profile->release_comments_preview)if(c&&rows.count<4){NSString* title=c->release?TO_NSSTRING(c->release->title_ru):@"Комментарий";[rows addObject:title];}}
+    else if(_activeSection==4){for(auto& v:_profile->release_videos_preview)if(v&&rows.count<4)[rows addObject:TO_NSSTRING(v->title)];}
+    else if(_activeSection==5){NSString* badge=TO_NSSTRING(_profile->badge.name);if(badge.length)[rows addObject:badge];}
+    _previewLabel.text=rows.count?[rows componentsJoinedByString:@"\n\n"]:@"Откройте весь раздел, чтобы увидеть доступные данные.";
 }
--(void)profileMenu:(UIBarButtonItem*)sender {
+-(void)openSelectedSection:(UIButton*)sender{
+    if(_activeSection==1)[self onVotesShowAllPressed];
+    else if(_activeSection==2)[self didCollectionsPressedForProfileStatsBlockView:nil];
+    else if(_activeSection==3)[self didCommentsPressedForProfileStatsBlockView:nil];
+    else if(_activeSection==4)[self didVideosPressedForProfileStatsBlockView:nil];
+    else if(_activeSection==5)[self.navigationController pushViewController:[[AniBadgeSettings alloc] initWithProfileID:static_cast<int64_t>(_profile->id) own:_is_my_profile] animated:YES];
+}
+-(void)profileMenuFromHero:(UIButton*)sender{[self showProfileMenuFrom:sender bar:nil];}
+-(void)profileMenu:(UIBarButtonItem*)sender{[self showProfileMenuFrom:nil bar:sender];}
+-(void)showProfileMenuFrom:(UIView*)source bar:(UIBarButtonItem*)sender {
     UIAlertController* a=[UIAlertController alertControllerWithTitle:TO_NSSTRING(_profile->username) message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    NSString* link=[NSString stringWithFormat:@"https://anixart-app.com/profile/%lld",(long long)static_cast<int64_t>(_profile->id)];
+    [a addAction:[UIAlertAction actionWithTitle:@"Поделиться" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){UIActivityViewController* share=[[UIActivityViewController alloc] initWithActivityItems:@[link] applicationActivities:nil];if(sender)share.popoverPresentationController.barButtonItem=sender;else{share.popoverPresentationController.sourceView=source;share.popoverPresentationController.sourceRect=source.bounds;}[self presentViewController:share animated:YES completion:nil];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Копировать ссылку" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){UIPasteboard.generalPasteboard.string=link;}]];
     [a addAction:[UIAlertAction actionWithTitle:@"История никнейма" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self.navigationController pushViewController:[[AniSocialLists alloc] initWithProfileID:self->_profile->id kind:AniSocialListLogins] animated:YES];}]];
     if(!_is_my_profile){
         BOOL blocked=_profile->is_blocked;
@@ -1414,7 +1467,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         }]];
     }
     [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
-    a.popoverPresentationController.barButtonItem=sender;
+    if(sender)a.popoverPresentationController.barButtonItem=sender;else{a.popoverPresentationController.sourceView=source;a.popoverPresentationController.sourceRect=source.bounds;}
     [self presentViewController:a animated:YES completion:nil];
 }
 -(void)onVotesShowAllPressed {
