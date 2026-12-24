@@ -7,6 +7,7 @@
 
 #import <Foundation/Foundation.h>
 #import "ReleaseViewController.h"
+#import "AniSocialLists.h"
 #import "LibanixartApi.h"
 #import "AppColor.h"
 #import "AppDataController.h"
@@ -1012,7 +1013,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     _info_stack_view.spacing=3;_info_stack_view.layer.cornerRadius=23;
     _info_stack_view.layer.cornerCurve=kCACornerCurveContinuous;_info_stack_view.clipsToBounds=YES;
     
-    _tags_label = [UILabel new];_tags_label.hidden=YES;
+    _tags_label = [UILabel new];_tags_label.numberOfLines=0;_tags_label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];_tags_label.textColor=[AppColorProvider primaryColor];_tags_label.textAlignment=NSTextAlignmentCenter;
     
     _prod_info_view = [[ReleaseNamedImageView alloc] initWithImage:[UIImage systemImageNamed:@"a.circle"]];
     _ep_info_view = [[ReleaseNamedImageView alloc] initWithImage:[UIImage systemImageNamed:@"rectangle.stack"]];
@@ -1071,6 +1072,12 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
         [_named_sections addObject:related_section_view];
     }
     
+    if(!_release->recomended_releases.empty()){
+        ReleasesPageableDataProvider* rec=[[ReleasesPageableDataProvider alloc] initWithPages:nullptr initialReleases:_release->recomended_releases];
+        ReleaseRelatedTableViewController* vc=[[ReleaseRelatedTableViewController alloc] initWithTableView:[DynamicTableView new] releasesPageableDataProvider:rec];
+        vc.is_container_view_controller=YES;[self addChildViewController:vc];
+        NamedSectionView* section=[[NamedSectionView alloc] initWithName:@"Похожие аниме" view:vc.view];[_named_sections addObject:section];
+    }
     CommentsPageableDataProvider* comments_data_provider = [[CommentsPageableDataProvider alloc] initWithPages:nullptr initialComments:_release->comments];
     _comments_view_controller = [[CommentsTableViewController alloc] initWithTableView:[DynamicTableView new] dataProvider:comments_data_provider];
     [self addChildViewController:_comments_view_controller];
@@ -1147,6 +1154,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
         [_actions_stack_view.heightAnchor constraintEqualToConstant:53],
         [_info_stack_view.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_description_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_tags_label.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
 
         [_play_button.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
         [_play_button.heightAnchor constraintEqualToConstant:56],
@@ -1310,6 +1318,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     [_author_info_view setContent:author_info_content];
     
     [_description_label setText:TO_NSSTRING(_release->description)];
+    _tags_label.text=TO_NSSTRING(_release->genres);_tags_label.hidden=_tags_label.text.length==0;
     
     [_rating_view setRelease:_release];
     
@@ -1432,8 +1441,7 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
         api->releases().add_release_to_profile_list(self->_release->id, status);
         return YES;
     } withUICompletion:^{
-        self->_release->profile_list_status = status;
-        [self updateAddListButton];
+        [self loadRelease];
     }];
 }
 
@@ -1459,13 +1467,12 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
         }
         return YES;
     } withUICompletion:^{
-        self->_release->is_favorite = to_bookmark_on;
-        [self updateBookmarkButton];
+        [self loadRelease];
     }];
 }
 
 -(void)onVideoBlockShowAllPressed {
-    // TODO
+    [self.navigationController pushViewController:[[AniSocialLists alloc] initWithReleaseID:_release->id] animated:YES];
 }
 
 -(void)onRelatedShowAllPressed {
@@ -1492,20 +1499,26 @@ static UIColor* AniBlendColor(UIColor* a,UIColor* b,CGFloat mix){
     } completion:^(BOOL errored) {
         [release_rating_view setErrored:errored];
         if (!errored) {
-            // TODO: just refresh?
-            self->_release->vote_count += !is_vote_remove ? +1 : -1;
-            self->_release->your_vote = !is_vote_remove ? static_cast<int32_t>(vote) : 0;
-            [release_rating_view setRelease:self->_release];
+            [self loadRelease];
         }
     }];
 }
 
 -(void)releaseVideoBlocksView:(ReleaseVideoBlocksView *)release_video_blocks didSelectBanner:(anixart::ReleaseVideoBanner::Ptr)block {
-    // TODO
+    [self onVideoBlockShowAllPressed];
 }
 
 -(void)releasePreviewView:(ReleasePreviewsView *)release_preview_view didSelectPreviewWithUrl:(NSURL *)url {
-    // TODO
+    if(![url.scheme.lowercaseString isEqualToString:@"https"]||!url.host.length)return;
+    UIViewController* viewer=[UIViewController new];viewer.title=@"Кадр";viewer.view.backgroundColor=UIColor.blackColor;
+    LoadableImageView* picture=[LoadableImageView new];picture.contentMode=UIViewContentModeScaleAspectFit;picture.translatesAutoresizingMaskIntoConstraints=NO;[viewer.view addSubview:picture];
+    [NSLayoutConstraint activateConstraints:@[
+        [picture.topAnchor constraintEqualToAnchor:viewer.view.safeAreaLayoutGuide.topAnchor],
+        [picture.bottomAnchor constraintEqualToAnchor:viewer.view.safeAreaLayoutGuide.bottomAnchor],
+        [picture.leadingAnchor constraintEqualToAnchor:viewer.view.leadingAnchor],
+        [picture.trailingAnchor constraintEqualToAnchor:viewer.view.trailingAnchor]
+    ]];
+    [picture tryLoadImageWithURL:url];[self.navigationController pushViewController:viewer animated:YES];
 }
 
 -(void)releaseRelatedView:(ReleaseRelatedView *)release_related__view didSelectRelease:(anixart::Release::Ptr)release {

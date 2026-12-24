@@ -34,6 +34,7 @@
 #import "ReleasesViewController.h"
 #import "ProfileListsPageViewController.h"
 #import "NamedSectionsStackView.h"
+#import "AniSocialLists.h"
 
 @class ProfileStatsBlockView;
 @class ProfileActionsView;
@@ -166,6 +167,9 @@
 @property(nonatomic, retain) UILabel* custom_status_label;
 @property(nonatomic, retain) ProfileRolesView* roles_view;
 @property(nonatomic, retain) UILabel* status_label;
+@property(nonatomic,strong) UILabel* memberLabel;
+@property(nonatomic,strong) UILabel* summaryLabel;
+@property(nonatomic,strong) UIView* summaryCard;
 @property(nonatomic, retain) UIButton* action_button;
 
 @property(nonatomic, retain) ProfileStatsBlockView* stats_view;
@@ -856,7 +860,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
 
 -(void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    if(_is_my_profile){[[PlayerController sharedInstance] flushHistory];if(_historyNeedsRefresh&&_is_ui_inited){_historyNeedsRefresh=NO;[self loadProfile];}}
+    if(_is_my_profile)[[PlayerController sharedInstance] flushHistory];
+    if(_is_ui_inited){_historyNeedsRefresh=NO;[self loadProfile];}
 }
 -(void)onWatchHistoryChanged:(NSNotification*)notification {
     if(_is_my_profile)_historyNeedsRefresh=YES;
@@ -937,6 +942,11 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _status_label.textAlignment = NSTextAlignmentCenter;
     _status_label.numberOfLines = 0;
     
+    _memberLabel=[UILabel new];
+    _memberLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+    _memberLabel.textColor=[AppColorProvider textSecondaryColor];
+    _memberLabel.textAlignment=NSTextAlignmentCenter;
+    _memberLabel.numberOfLines=0;
     _stats_view = [ProfileStatsBlockView new];
     _stats_view.delegate = self;
     
@@ -989,7 +999,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     material.userInteractionEnabled=NO;
     [hero addSubview:material];
     UIStackView* identity=[[UIStackView alloc] initWithArrangedSubviews:@[
-        _avatar_image_view,_username_label,_status_label,_custom_status_label,_roles_view
+        _avatar_image_view,_username_label,_status_label,_memberLabel,_custom_status_label,_roles_view
     ]];
     identity.axis=UILayoutConstraintAxisVertical;
     identity.alignment=UIStackViewAlignmentCenter;
@@ -1030,6 +1040,30 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [identity.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-18]
     ]];
     [_content_stack_view addArrangedSubview:_stats_view];
+    UIButton* showcase=[UIButton buttonWithType:UIButtonTypeSystem];
+    [showcase setTitle:@"Витрина профиля" forState:UIControlStateNormal];
+    [showcase setImage:[UIImage systemImageNamed:@"square.grid.2x2"] forState:UIControlStateNormal];
+    [showcase addTarget:self action:@selector(openShowcase:) forControlEvents:UIControlEventTouchUpInside];
+    AniStyleCard(showcase,20);
+    showcase.translatesAutoresizingMaskIntoConstraints=NO;
+    [_content_stack_view addArrangedSubview:showcase];
+    [showcase.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active=YES;
+    [showcase.heightAnchor constraintGreaterThanOrEqualToConstant:48].active=YES;
+    _summaryCard=[UIView new]; AniStyleCard(_summaryCard,24);
+    _summaryLabel=[UILabel new]; _summaryLabel.numberOfLines=0;
+    _summaryLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _summaryLabel.textColor=[AppColorProvider textColor];
+    _summaryLabel.translatesAutoresizingMaskIntoConstraints=NO;
+    _summaryCard.translatesAutoresizingMaskIntoConstraints=NO;
+    [_summaryCard addSubview:_summaryLabel];
+    [_content_stack_view addArrangedSubview:_summaryCard];
+    [NSLayoutConstraint activateConstraints:@[
+        [_summaryCard.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
+        [_summaryLabel.topAnchor constraintEqualToAnchor:_summaryCard.topAnchor constant:16],
+        [_summaryLabel.bottomAnchor constraintEqualToAnchor:_summaryCard.bottomAnchor constant:-16],
+        [_summaryLabel.leadingAnchor constraintEqualToAnchor:_summaryCard.leadingAnchor constant:16],
+        [_summaryLabel.trailingAnchor constraintEqualToAnchor:_summaryCard.trailingAnchor constant:-16]
+    ]];
     if(_is_my_profile){
         UIButton* telegram=AniTelegramChannelButton();
         telegram.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1106,7 +1140,22 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     
     NSURL* avatar_url = [NSURL URLWithString:TO_NSSTRING(_profile->avatar_url)];
     [_avatar_image_view tryLoadImageWithURL:avatar_url];
-    _username_label.text = TO_NSSTRING(_profile->username);
+    _username_label.text = [NSString stringWithFormat:@"%@%@",TO_NSSTRING(_profile->username),_profile->is_verified?@"  ✓":@""];
+    NSDate* registered=anix_time_point_to_nsdate(_profile->register_date);
+    _memberLabel.text=registered.timeIntervalSince1970>0?[NSString stringWithFormat:@"На проекте с %@",[NSDateFormatter localizedStringFromDate:registered dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterNoStyle]]:@"";
+    NSString* badge=TO_NSSTRING(_profile->badge.name);
+    if(badge.length)_memberLabel.text=[_memberLabel.text stringByAppendingFormat:@"\n%@",badge];
+    _memberLabel.hidden=_memberLabel.text.length==0;
+    BOOL statsHidden=!_is_my_profile&&_profile->is_stats_hidden;
+    BOOL countsHidden=!_is_my_profile&&_profile->is_counts_hidden;
+    _stats_view.hidden=countsHidden;
+    _lists_section_view.hidden=statsHidden||countsHidden;
+    _watch_dynamics_section_view.hidden=statsHidden;
+    _summaryCard.hidden=statsHidden;
+    long long m=MAX(0,(long long)_profile->watched_time.count());
+    _summaryLabel.text=[NSString stringWithFormat:@"Статистика просмотра\n\n%d серий просмотрено\n%lld дн. %lld ч. %lld мин.",_profile->watched_episode_count,m/1440,(m%1440)/60,m%60];
+    if(!countsHidden)_summaryLabel.text=[_summaryLabel.text stringByAppendingFormat:@"\n\nВ списках: %lld",(long long)_profile->watching_count+_profile->plan_count+_profile->watched_count+_profile->hold_on_count+_profile->dropped_count];
+    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"] style:UIBarButtonItemStylePlain target:self action:@selector(profileMenu:)];
     _custom_status_label.text = TO_NSSTRING(_profile->status);
     _custom_status_label.hidden = _custom_status_label.text.length == 0;
     if (_profile->is_online) {
@@ -1129,7 +1178,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [_lists_view setFromProfile:_profile];
     [_watch_dynamics_view setProfile:_profile];
     
-    if (!_profile->votes.empty()) {
+    if (!statsHidden && !_profile->votes.empty()) {
         if (!_votes_view_controller) {
             _votes_view_controller = [[ReleasesVotesTableViewController alloc] initWithTableView:[DynamicTableView new]];
             _votes_view_controller.is_container_view_controller = YES;
@@ -1156,7 +1205,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         }
     }
     
-    if (!_profile->history.empty()) {
+    if (!statsHidden && !_profile->history.empty()) {
         if (!_history_view_controller) {
             _history_view_controller = [[ReleasesHistoryTableViewController alloc] initWithTableView:[DynamicTableView new]];
             [self addChildViewController:_history_view_controller];
@@ -1205,6 +1254,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
 }
 
 -(void)onProfileLoaded:(BOOL)errored {
+    errored=errored||!_profile;
     [_loading_view endLoadingWithErrored:errored];
     if (_refresh_control.refreshing) {
         [_refresh_control endRefreshing];
@@ -1258,7 +1308,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
 }
 
 -(void)didVideosPressedForProfileStatsBlockView:(ProfileStatsBlockView *)profile_stats_block_view {
-    // TODO
+    [self.navigationController pushViewController:[[AniSocialLists alloc] initWithProfileID:_profile->id kind:AniSocialListVideos] animated:YES];
 }
 
 -(void)didAcceptFriendRequestPressedForProfileActionsView:(ProfileActionsView *)profile_actions_view {
@@ -1266,8 +1316,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         api->profiles().send_friend_request(self->_profile->id);
         return YES;
     } withUICompletion:^{
-        // TODO: verify friend status
-        [self->_actions_view setFriendStatus:anixart::Profile::FriendStatus::Friends];
+        [self loadProfile];
     }];
 }
 
@@ -1276,8 +1325,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         api->profiles().send_friend_request(self->_profile->id);
         return YES;
     } withUICompletion:^{
-        // TODO: verify friend status
-        [self->_actions_view setFriendStatus:anixart::Profile::FriendStatus::SendedRequest];
+        [self loadProfile];
     }];
 }
 
@@ -1286,8 +1334,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         api->profiles().remove_friend_request(self->_profile->id);
         return YES;
     } withUICompletion:^{
-        // TODO: verify friend status
-        [self->_actions_view setFriendStatus:anixart::Profile::FriendStatus::NotFriends];
+        [self loadProfile];
     }];
 }
 
@@ -1305,8 +1352,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         api->profiles().remove_friend_request(self->_profile->id);
         return YES;
     } withUICompletion:^{
-        // TODO: verify friend status
-        [self->_actions_view setFriendStatus:anixart::Profile::FriendStatus::NotFriends];
+        [self loadProfile];
     }];
 }
 
@@ -1315,8 +1361,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         api->profiles().remove_friend_request(self->_profile->id);
         return YES;
     } withUICompletion:^{
-        // TODO: verify friend status
-        [self->_actions_view setFriendStatus:anixart::Profile::FriendStatus::RecievedRequest];
+        [self loadProfile];
     }];
 }
 
@@ -1324,6 +1369,37 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [self.navigationController pushViewController:[[CommentRepliesViewController alloc] initWithReplyToComment:comment] animated:YES];
 }
 
+-(void)openShowcase:(UIButton*)sender {
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Витрина" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    if(_is_my_profile||!_profile->is_stats_hidden){
+        [a addAction:[UIAlertAction actionWithTitle:@"Статистика" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self->_scroll_view scrollRectToVisible:[self->_summaryCard convertRect:self->_summaryCard.bounds toView:self->_scroll_view] animated:YES];}]];
+        [a addAction:[UIAlertAction actionWithTitle:@"Оценки" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self onVotesShowAllPressed];}]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Коллекции" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self didCollectionsPressedForProfileStatsBlockView:nil];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Комментарии" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self didCommentsPressedForProfileStatsBlockView:nil];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Видео" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self didVideosPressedForProfileStatsBlockView:nil];}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.sourceView=sender;a.popoverPresentationController.sourceRect=sender.bounds;
+    [self presentViewController:a animated:YES completion:nil];
+}
+-(void)profileMenu:(UIBarButtonItem*)sender {
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:TO_NSSTRING(_profile->username) message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"История никнейма" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self.navigationController pushViewController:[[AniSocialLists alloc] initWithProfileID:self->_profile->id kind:AniSocialListLogins] animated:YES];}]];
+    if(!_is_my_profile){
+        BOOL blocked=_profile->is_blocked;
+        [a addAction:[UIAlertAction actionWithTitle:blocked?@"Разблокировать":@"Заблокировать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* x){
+            UIAlertController* confirm=[UIAlertController alertControllerWithTitle:blocked?@"Разблокировать профиль?":@"Заблокировать профиль?" message:nil preferredStyle:UIAlertControllerStyleAlert];
+            [confirm addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+            [confirm addAction:[UIAlertAction actionWithTitle:@"Подтвердить" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* y){
+                [self->_api_proxy asyncCall:^BOOL(anixart::Api* api){if(blocked)api->profiles().remove_from_block_list(self->_profile->id);else api->profiles().add_to_block_list(self->_profile->id);return NO;} completion:^(BOOL failed){if(!failed)[self loadProfile];else {UIAlertController* err=[UIAlertController alertControllerWithTitle:@"Не удалось изменить блокировку" message:@"Повторите позже." preferredStyle:UIAlertControllerStyleAlert];[err addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:err animated:YES completion:nil];}}];
+            }]];
+            [self presentViewController:confirm animated:YES completion:nil];
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.barButtonItem=sender;
+    [self presentViewController:a animated:YES completion:nil];
+}
 -(void)onVotesShowAllPressed {
     [self.navigationController pushViewController:[[ReleasesVotesViewController alloc] initWithPages:_api_proxy.api->releases().profile_voted_releases(_profile->id, anixart::Release::ByVoteSort::Descending, 0)] animated:YES];
 }

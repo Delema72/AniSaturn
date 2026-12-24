@@ -10,6 +10,9 @@
 #import "CustomTableViewCells.h"
 #import "AppColor.h"
 #import "AppDataController.h"
+#import "AniSocialLists.h"
+#import "TimeCvt.h"
+#import "StringCvt.h"
 
 @interface SettingsSecurityViewController () <UITableViewDataSource, UITableViewDelegate> {
     anixart::ProfilePreferenceStatus::Ptr _profile_preferences;
@@ -27,6 +30,7 @@
     _api_proxy = [LibanixartApi sharedInstance];
     _settings_data_controller = [[AppDataController sharedInstance] getSettingsController];
     
+    self.title=@"Приватность и аккаунт";
     [self preSetupLayout];
     [self loadProfilePreferences];
 }
@@ -55,12 +59,12 @@
     _content_table_view.backgroundColor = [AppColorProvider backgroundColor];
 }
 -(void)loadProfilePreferences {
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         self->_profile_preferences = api->profiles().my_preferences();
-        return YES;
-    } withUICompletion:^{
-        [self setup];
-        [self setupLayout];
+        return !self->_profile_preferences;
+    } completion:^(BOOL failed){
+        if(!failed && self->_profile_preferences){[self setup];[self setupLayout];}
+        else {UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Не удалось загрузить настройки" message:nil preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"Повторить" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self loadProfilePreferences];}]];[a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];}
     }];
 }
 
@@ -70,9 +74,9 @@
 -(NSInteger)tableView:(UITableView *)table_view numberOfRowsInSection:(NSInteger)section {
     switch(section) {
         case 0:
-            return 2;
+            return 3;
         case 1:
-            return 4;
+            return 5;
     }
     return 0;
 }
@@ -97,6 +101,14 @@
 -(UITableViewCell *)tableView:(UITableView *)table_view cellForRowAtIndexPath:(NSIndexPath *)index_path {
     NSInteger section = index_path.section;
     NSInteger row = index_path.row;
+    if(section==0&&row==2){
+        TransitionTableViewCell* cell=[table_view dequeueReusableCellWithIdentifier:[TransitionTableViewCell getIdentifier] forIndexPath:index_path];
+        [cell setName:@"Здоровье аккаунта"];[cell setContent:nil];[cell setImage:[UIImage systemImageNamed:@"shield"] tintColor:[AppColorProvider primaryColor] color:nil];return cell;
+    }
+    if(section==1&&row==4){
+        TransitionTableViewCell* cell=[table_view dequeueReusableCellWithIdentifier:[TransitionTableViewCell getIdentifier] forIndexPath:index_path];
+        [cell setName:@"Блок-лист"];[cell setContent:nil];[cell setImage:[UIImage systemImageNamed:@"person.crop.circle.badge.xmark"] tintColor:[AppColorProvider primaryColor] color:nil];return cell;
+    }
     if (section == 0) {
         if (row == 0) {
             TransitionTableViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[TransitionTableViewCell getIdentifier] forIndexPath:index_path];
@@ -195,7 +207,24 @@
     NSInteger row = index_path.row;
     [table_view deselectRowAtIndexPath:index_path animated:YES];
     
-    // TODO
+    if(section==1&&row==4){[self.navigationController pushViewController:[[AniSocialLists alloc] initWithProfileID:[[AppDataController sharedInstance] getMyProfileID] kind:AniSocialListBlocked] animated:YES];return;}
+    if(section==0&&row==2){
+        __block anixart::Profile::Ptr profile;
+        [_api_proxy asyncCall:^BOOL(anixart::Api* api){profile=api->profiles().get_profile([[AppDataController sharedInstance] getMyProfileID]).first;return !profile;} completion:^(BOOL failed){
+            NSString* msg=@"Не удалось получить состояние аккаунта.";
+            if(!failed&&profile){
+                if(profile->is_perm_banned)msg=@"Аккаунт заблокирован бессрочно";
+                else if(profile->is_banned)msg=[NSString stringWithFormat:@"Аккаунт заблокирован до %@",[NSDateFormatter localizedStringFromDate:anix_time_point_to_nsdate(profile->ban_expires) dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]];
+                else msg=@"Нет действующей блокировки.";
+                if(profile->is_banned&&!profile->ban_reason.empty())msg=[msg stringByAppendingFormat:@"\nПричина: %@",TO_NSSTRING(profile->ban_reason)];
+                msg=[msg stringByAppendingString:@"\n\nИстория модерации и число прошлых нарушений недоступны."];
+            }
+            UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Здоровье аккаунта" message:msg preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
+        }];return;
+    }
+    if(section==0){
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Управление аккаунтом" message:@"Смена почты и пароля требует поддерживаемой процедуры подтверждения. Пока выполняйте её в официальном клиенте." preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
+    }
 }
 
 -(NSString*)getStatsPrivacyName:(anixart::Profile::StatsPermission)permission {

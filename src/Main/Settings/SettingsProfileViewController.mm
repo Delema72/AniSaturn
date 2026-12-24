@@ -56,6 +56,7 @@
     
     [self preSetupLayout];
     [_shared_running_data asyncGetMyProfile:^(anixart::Profile::Ptr profile) {
+        if(!profile){UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Профиль недоступен" message:@"Повторите позже." preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];return;}
         self->_profile = profile;
         [self setup];
         [self setupLayout];
@@ -268,8 +269,13 @@
 }
 
 -(IBAction)onSaveBarButtonPressed:(UIBarButtonItem*)sender {
+    [self.view endEditing:YES];
+    if(_to_change_custom_status.length>80){
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Статус слишком длинный" message:@"Максимум 80 символов." preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];return;
+    }
     _save_bar_button.enabled = NO;
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
+    self.view.userInteractionEnabled=NO;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         if (self->_to_change_username) {
             api->profiles().change_login(TO_STDSTRING(self->_to_change_username));
             self->_to_change_username = nil;
@@ -279,7 +285,9 @@
             self->_to_change_custom_status = nil;
         }
         
-        anixart::ProfileSocial::Ptr social = api->profiles().get_profile_social(self->_profile->id);
+        if(self->_to_change_social_vk||self->_to_change_social_tg||self->_to_change_social_discord||self->_to_change_social_instagram||self->_to_change_social_tiktok){
+        anixart::ProfileSocial::Ptr social = api->profiles().my_social();
+        if(!social)return YES;
         if (self->_to_change_social_vk) {
             social->vk_page = TO_STDSTRING(self->_to_change_social_vk);
             self->_to_change_social_vk = nil;
@@ -301,10 +309,13 @@
             self->_to_change_social_tiktok = nil;
         }
         api->profiles().edit_social(social);
-        
-        return YES;
-    } withUICompletion:^{
-        // TODO: notificate
+        }
+        return NO;
+    } completion:^(BOOL failed){
+        self.view.userInteractionEnabled=YES;
+        self->_save_bar_button.enabled=failed;
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:failed?@"Не удалось сохранить":@"Профиль сохранён" message:failed?@"Некоторые изменения могли сохраниться. Откройте настройки снова, чтобы проверить.":nil preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];
     }];
 }
 -(void)textFieldViewCellDidBeginEditing:(TextFieldTableViewCell*)text_field_cell {
@@ -357,13 +368,14 @@ didFinishPickingMediaWithInfo:(NSDictionary<NSString *,id> *)info {
     [picker dismissViewControllerAnimated:YES completion:nil];
     
     UIImage* image = info[UIImagePickerControllerEditedImage];
-    NSURL* orig_image_url = info[UIImagePickerControllerImageURL];
+    if(!image)image=info[UIImagePickerControllerOriginalImage];
+    if(!image)return;
     
     __block anixart::ProfilePreferenceStatus::Ptr edit_status;
     
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
-        NSURL* avatar_url = [NSURL URLWithString:@"ava.jpg" relativeToURL:orig_image_url.filePathURL];
-        [UIImageJPEGRepresentation(image, 1.0) writeToURL:avatar_url atomically:YES];
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
+        NSURL* avatar_url = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.jpg",NSUUID.UUID.UUIDString]];
+        if(![UIImageJPEGRepresentation(image, .85) writeToURL:avatar_url atomically:YES])return YES;
         std::filesystem::path path = TO_STDSTRING([avatar_url path]);
         
         BOOL errored = NO;
@@ -374,11 +386,11 @@ didFinishPickingMediaWithInfo:(NSDictionary<NSString *,id> *)info {
         }
 
         [[NSFileManager defaultManager] removeItemAtURL:avatar_url error:nil];
-        [[NSFileManager defaultManager] removeItemAtURL:orig_image_url error:nil];
+
         return errored;
-    } withUICompletion:^{
-        self->_profile->avatar_url = edit_status->avatar_url;
-        [self reloadAvatar];
+    } completion:^(BOOL failed){
+        if(!failed&&edit_status){self->_profile->avatar_url = edit_status->avatar_url;[self reloadAvatar];}
+        else{UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Не удалось изменить аватар" message:nil preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];}
     }];
 }
 
@@ -391,7 +403,7 @@ didFinishPickingMediaWithInfo:(NSDictionary<NSString *,id> *)info {
     [self presentViewController:_image_picker_controller animated:YES completion:nil];
 }
 -(void)onLogoutSelected {
-    [AuthPerformer performLogout];
+    UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Выйти из аккаунта?" message:nil preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];[a addAction:[UIAlertAction actionWithTitle:@"Выйти" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* x){[AuthPerformer performLogout];}]];[self presentViewController:a animated:YES completion:nil];
 }
 
 @end
