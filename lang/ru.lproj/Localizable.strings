@@ -27,7 +27,10 @@
 "app.auth.error.username_taken" = "Имя пользователя уже занято";
 "app.auth.error.email_taken" = "Email уже используется";
 "app.auth.error.cannot_send_code" = "Не удалось отправить код";
-"app.auth.error.email_service_disallowed" = "Email сервис запрещён";
+"app.auth.error.email_service_disallowed" = "Anixart не принимает этот почтовый сервис";
+"app.auth.error.email_service_disallowed_detail" = "Сервер отклонил регистрацию с этим адресом. Это не ошибка пароля или кода. Уточните поддерживаемые почтовые сервисы в официальной поддержке Anixart.";
+"app.auth.error.invalid_hash" = "Сессия подтверждения недействительна";
+"app.auth.error.invalid_hash_detail" = "Вернитесь к предыдущей форме и запросите код заново после окончания действия прежнего запроса.";
 "app.auth.error.too_many_registrations" = "Слишком много регистраций";
 "app.auth.error.code_already_sent" = "Код уже был отправлен";
 

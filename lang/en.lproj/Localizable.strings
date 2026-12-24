@@ -27,7 +27,10 @@
 "app.auth.error.username_taken" = "Username already taken";
 "app.auth.error.email_taken" = "Email already registered";
 "app.auth.error.cannot_send_code" = "Cannot send the code";
-"app.auth.error.email_service_disallowed" = "Email service is disallowed";
+"app.auth.error.email_service_disallowed" = "Anixart does not accept this email provider";
+"app.auth.error.email_service_disallowed_detail" = "The service declined registration with this address. This is not a password or verification code error. Ask official Anixart support which email providers are accepted.";
+"app.auth.error.invalid_hash" = "Invalid verification session";
+"app.auth.error.invalid_hash_detail" = "Return to the previous form and request a new code once the earlier request expires.";
 "app.auth.error.too_many_registrations" = "Too many registrations";
 "app.auth.error.code_already_sent" = "Code already sent";
 

@@ -253,7 +253,10 @@
             return;
         }
         if (error_code == SignUpCode::EmailServiceDisallowed) {
-            [self->_email_view showError:NSLocalizedString(@"app.auth.error.email_service_disallowed", "")];
+            NSString* title=NSLocalizedString(@"app.auth.error.email_service_disallowed", "");
+            [self->_email_view showError:title];
+            UIAlertController* a=[UIAlertController alertControllerWithTitle:title message:NSLocalizedString(@"app.auth.error.email_service_disallowed_detail", "") preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"app.auth.action_ok", "") style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];
             return;
         }
         
@@ -303,6 +306,9 @@
         
         NSString* error_msg = nil;
         switch (error_code) {
+            case ResendCode::InvalidHash:
+                error_msg=NSLocalizedString(@"app.auth.error.invalid_hash", "");
+                break;
             case ResendCode::CodeCannotSend:
                 error_msg = NSLocalizedString(@"app.auth.error.cannot_send_code", "");
                 break;
@@ -343,6 +349,15 @@
         
         NSString* error_msg = nil;
         switch(error_code) {
+            case VerifyCode::InvalidHash:
+                error_msg=NSLocalizedString(@"app.auth.error.invalid_hash", "");
+                break;
+            case VerifyCode::EmailServiceDisallowed:
+                error_msg=NSLocalizedString(@"app.auth.error.email_service_disallowed", "");
+                break;
+            case VerifyCode::TooManyRegistrations:
+                error_msg=NSLocalizedString(@"app.auth.error.too_many_registrations", "");
+                break;
             case VerifyCode::CodeExpired:
                 error_msg = NSLocalizedString(@"app.auth.error.code_expired", "");
                 break;
@@ -355,6 +370,12 @@
         }
         
         [view_contoroller showCodeError:error_msg];
+        if(error_code==VerifyCode::InvalidHash||error_code==VerifyCode::EmailServiceDisallowed){
+            NSString* detail=error_code==VerifyCode::InvalidHash?NSLocalizedString(@"app.auth.error.invalid_hash_detail",""):NSLocalizedString(@"app.auth.error.email_service_disallowed_detail","");
+            UIAlertController* a=[UIAlertController alertControllerWithTitle:error_msg message:detail preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"app.auth.action_ok","") style:UIAlertActionStyleCancel handler:nil]];
+            [view_contoroller presentViewController:a animated:YES completion:nil];
+        }
     }];
 }
 

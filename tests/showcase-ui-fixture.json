@@ -1,0 +1,141 @@
+{
+  "description": "SYNTHETIC READ-ONLY TEST DATA. Not an account, no tokens or real persons, never bundle in production.",
+  "profile": {
+    "id": 900000001,
+    "login": "UI_FIXTURE_ONLY",
+    "is_online": false,
+    "is_stats_hidden": false,
+    "is_counts_hidden": false,
+    "watching_count": 9,
+    "plan_count": 41,
+    "completed_count": 592,
+    "hold_on_count": 3,
+    "dropped_count": 4,
+    "watched_episode_count": 9742,
+    "watched_time": 225360,
+    "pinned_section_id": 0,
+    "preferred_genres": [
+      {
+        "name": "Тестовый жанр",
+        "percentage": 14.5
+      }
+    ],
+    "preferred_audiences": [
+      {
+        "name": "Тестовая аудитория",
+        "percentage": 6
+      }
+    ],
+    "preferred_themes": [
+      {
+        "name": "Тестовая тема",
+        "percentage": 5
+      }
+    ],
+    "watch_dynamics": [
+      {
+        "timestamp": 1765756800,
+        "count": 1
+      },
+      {
+        "timestamp": 1765843200,
+        "count": 5
+      },
+      {
+        "timestamp": 1765929600,
+        "count": 3
+      }
+    ],
+    "votes": [
+      {
+        "id": 900000002,
+        "title_ru": "Тестовый релиз",
+        "my_vote": 4,
+        "voted_at": 1765929600
+      }
+    ],
+    "collections_preview": [
+      {
+        "id": 900000003,
+        "title": "Тестовая подборка",
+        "release_count": 3,
+        "is_private": false
+      }
+    ],
+    "release_comments_preview": [
+      {
+        "id": 900000004,
+        "message": "Тестовое сообщение",
+        "is_spoiler": false,
+        "vote_count": 2
+      },
+      {
+        "id": 900000005,
+        "message": "Текст спойлера для проверки скрытия",
+        "is_spoiler": true,
+        "vote_count": 0
+      }
+    ],
+    "release_videos_preview": [
+      {
+        "id": 900000006,
+        "title": "Тестовое видео без источника"
+      }
+    ]
+  },
+  "badges": {
+    "showcased": [
+      {
+        "id": 900000007,
+        "name": "Тестовый значок",
+        "is_owned": true
+      }
+    ],
+    "recent": []
+  },
+  "privacyVariant": {
+    "is_stats_hidden": true,
+    "is_counts_hidden": true
+  },
+  "missingVariant": {
+    "watching_count": null,
+    "preferred_genres": null,
+    "watch_dynamics": null
+  },
+  "notification": {
+    "code": 0,
+    "current_page": 0,
+    "total_count": 2,
+    "content": [
+      {
+        "id": 900000101,
+        "type": "episode",
+        "is_new": true,
+        "timestamp": 1765929600,
+        "release": {
+          "id": 900000002,
+          "title_ru": "Тестовый релиз"
+        },
+        "episode": {
+          "name": "Серия 1",
+          "source": {
+            "name": "Тестовый источник",
+            "type": {
+              "name": "Тестовая озвучка"
+            }
+          }
+        }
+      },
+      {
+        "id": 900000102,
+        "type": "releaseComment",
+        "is_new": false,
+        "timestamp": 1765929600,
+        "comment": {
+          "is_spoiler": true,
+          "message": "Текст для проверки скрытия"
+        }
+      }
+    ]
+  }
+}

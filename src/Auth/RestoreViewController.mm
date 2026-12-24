@@ -246,6 +246,9 @@
         
         NSString* error_msg = nil;
         switch (error_code) {
+            case RestoreResendCode::InvalidHash:
+                error_msg=NSLocalizedString(@"app.auth.error.invalid_hash", "");
+                break;
             case RestoreResendCode::CodeCannotSend:
                 error_msg = NSLocalizedString(@"app.auth.error.cannot_send_code", "");
                 break;
@@ -286,6 +289,9 @@
         
         NSString* error_msg = nil;
         switch (error_code) {
+            case RestoreVerifyCode::InvalidHash:
+                error_msg=NSLocalizedString(@"app.auth.error.invalid_hash", "");
+                break;
             case RestoreVerifyCode::CodeExpired:
                 error_msg = NSLocalizedString(@"app.auth.error.code_expired", "");
                 break;
@@ -301,7 +307,7 @@
         [alert_controller addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"app.auth.action_ok", "") style:UIAlertActionStyleCancel handler:^(UIAlertAction* action) {
             
         }]];
-        [self presentViewController:alert_controller animated:YES completion:nil];
+        [view_contoroller presentViewController:alert_controller animated:YES completion:nil];
     }];
 }
 
