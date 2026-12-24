@@ -29,6 +29,7 @@ enum class ProfileFriendsSections {
 @property(nonatomic, retain) ProfilesPageableDataProvider* requests_out_data_provider;
 @property(nonatomic, retain) NSMutableArray<ProfilesPageableDataProvider*>* section_providers;
 @property(nonatomic, retain) UITableView* table_view;
+@property(nonatomic) BOOL appeared;
 
 @end
 
@@ -65,10 +66,28 @@ enum class ProfileFriendsSections {
     [self setup];
     [self setupLayout];
 }
+-(void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if(_appeared)[self refreshFriends];
+    _appeared=YES;
+}
+-(void)refreshFriends {
+    [_section_providers removeAllObjects];
+    _friends_data_provider.delegate=nil;_requests_in_data_provider.delegate=nil;_requests_out_data_provider.delegate=nil;
+    if(_is_my_profile){
+        _requests_in_data_provider=[[ProfilesPageableDataProvider alloc] initWithPages:_api_proxy.api->profiles().friend_requests_in(0)];
+        _requests_out_data_provider=[[ProfilesPageableDataProvider alloc] initWithPages:_api_proxy.api->profiles().friend_requests_out(0)];
+    }
+    _friends_data_provider=[[ProfilesPageableDataProvider alloc] initWithPages:_api_proxy.api->profiles().get_friends(_profile_id,0)];
+    _friends_data_provider.delegate=self;_requests_in_data_provider.delegate=self;_requests_out_data_provider.delegate=self;
+    [_friends_data_provider loadCurrentPage];[_requests_in_data_provider loadCurrentPage];[_requests_out_data_provider loadCurrentPage];[_table_view reloadData];
+}
 -(void)setup {
     self.navigationItem.title = NSLocalizedString(@"app.profile_friends.title", "");
 
-    _table_view = [UITableView new];
+    _table_view = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    _table_view.backgroundColor=[AppColorProvider backgroundColor];
+    UIRefreshControl* refresh=[UIRefreshControl new];[refresh addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];_table_view.refreshControl=refresh;
     [_table_view registerClass:ProfileTableViewCell.class forCellReuseIdentifier:[ProfileTableViewCell getIdentifier]];
     _table_view.dataSource = self;
     _table_view.delegate = self;
@@ -132,6 +151,7 @@ enum class ProfileFriendsSections {
 
 -(void)tableView:(UITableView*)table_view
 prefetchRowsAtIndexPaths:(NSArray<NSIndexPath*>*)index_paths {
+    if(index_paths.count==0)return;
     BOOL section_loaded = NO;
     NSInteger section = index_paths[0].section;
     NSUInteger item_count = [self tableView:_table_view numberOfRowsInSection:section];
@@ -173,6 +193,7 @@ prefetchRowsAtIndexPaths:(NSArray<NSIndexPath*>*)index_paths {
 -(void)didUpdateDataForPageableDataProvider:(PageableDataProvider*)pageable_data_provider {
     [_table_view reloadData];
 }
+-(void)pullRefresh:(UIRefreshControl*)r{[self refreshFriends];[r endRefreshing];}
 
 -(void)pageableDataProvider:(PageableDataProvider*)pageable_data_provider didLoadPageAtIndex:(NSInteger)page_index {
     if (![pageable_data_provider isKindOfClass:ProfilesPageableDataProvider.class]) {
@@ -180,6 +201,7 @@ prefetchRowsAtIndexPaths:(NSArray<NSIndexPath*>*)index_paths {
     }
     
     ProfilesPageableDataProvider* profiles_data_provider = static_cast<ProfilesPageableDataProvider*>(pageable_data_provider);
+    if(profiles_data_provider!=_friends_data_provider&&profiles_data_provider!=_requests_in_data_provider&&profiles_data_provider!=_requests_out_data_provider)return;
     if ([_section_providers containsObject:profiles_data_provider] || [profiles_data_provider getItemsCount] == 0) {
         return;
     }

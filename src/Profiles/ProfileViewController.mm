@@ -170,6 +170,7 @@
 @property(nonatomic,strong) UILabel* memberLabel;
 @property(nonatomic,strong) UILabel* summaryLabel;
 @property(nonatomic,strong) UIView* summaryCard;
+@property(nonatomic,strong) UIStackView* summaryBar;
 @property(nonatomic, retain) UIButton* action_button;
 
 @property(nonatomic, retain) ProfileStatsBlockView* stats_view;
@@ -1055,11 +1056,17 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _summaryLabel.textColor=[AppColorProvider textColor];
     _summaryLabel.translatesAutoresizingMaskIntoConstraints=NO;
     _summaryCard.translatesAutoresizingMaskIntoConstraints=NO;
+    _summaryBar=[UIStackView new];_summaryBar.axis=UILayoutConstraintAxisHorizontal;_summaryBar.spacing=3;_summaryBar.translatesAutoresizingMaskIntoConstraints=NO;_summaryBar.clipsToBounds=YES;_summaryBar.layer.cornerRadius=5;
+    [_summaryCard addSubview:_summaryBar];
     [_summaryCard addSubview:_summaryLabel];
     [_content_stack_view addArrangedSubview:_summaryCard];
     [NSLayoutConstraint activateConstraints:@[
         [_summaryCard.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor],
-        [_summaryLabel.topAnchor constraintEqualToAnchor:_summaryCard.topAnchor constant:16],
+        [_summaryBar.topAnchor constraintEqualToAnchor:_summaryCard.topAnchor constant:16],
+        [_summaryBar.leadingAnchor constraintEqualToAnchor:_summaryCard.leadingAnchor constant:16],
+        [_summaryBar.trailingAnchor constraintEqualToAnchor:_summaryCard.trailingAnchor constant:-16],
+        [_summaryBar.heightAnchor constraintEqualToConstant:10],
+        [_summaryLabel.topAnchor constraintEqualToAnchor:_summaryBar.bottomAnchor constant:13],
         [_summaryLabel.bottomAnchor constraintEqualToAnchor:_summaryCard.bottomAnchor constant:-16],
         [_summaryLabel.leadingAnchor constraintEqualToAnchor:_summaryCard.leadingAnchor constant:16],
         [_summaryLabel.trailingAnchor constraintEqualToAnchor:_summaryCard.trailingAnchor constant:-16]
@@ -1154,7 +1161,17 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _summaryCard.hidden=statsHidden;
     long long m=MAX(0,(long long)_profile->watched_time.count());
     _summaryLabel.text=[NSString stringWithFormat:@"Статистика просмотра\n\n%d серий просмотрено\n%lld дн. %lld ч. %lld мин.",_profile->watched_episode_count,m/1440,(m%1440)/60,m%60];
-    if(!countsHidden)_summaryLabel.text=[_summaryLabel.text stringByAppendingFormat:@"\n\nВ списках: %lld",(long long)_profile->watching_count+_profile->plan_count+_profile->watched_count+_profile->hold_on_count+_profile->dropped_count];
+    for(UIView* v in _summaryBar.arrangedSubviews){[_summaryBar removeArrangedSubview:v];[v removeFromSuperview];}
+    long long total=(long long)_profile->watching_count+_profile->plan_count+_profile->watched_count+_profile->hold_on_count+_profile->dropped_count;
+    if(!countsHidden){
+        _summaryLabel.text=[_summaryLabel.text stringByAppendingFormat:@"\n\nВ списках: %lld\nСмотрю %d · В планах %d\nПросмотрено %d · Отложено %d\nБрошено %d",total,_profile->watching_count,_profile->plan_count,_profile->watched_count,_profile->hold_on_count,_profile->dropped_count];
+        NSArray* nums=@[@(_profile->watching_count),@(_profile->plan_count),@(_profile->watched_count),@(_profile->hold_on_count),@(_profile->dropped_count)];
+        NSArray* colors=@[[AppColorProvider primaryColor],UIColor.systemBlueColor,UIColor.systemGreenColor,UIColor.systemOrangeColor,UIColor.systemRedColor];
+        for(NSUInteger i=0;i<nums.count;i++){if([nums[i] doubleValue]<=0)continue;UIView* segment=[UIView new];segment.backgroundColor=colors[i];segment.translatesAutoresizingMaskIntoConstraints=NO;[_summaryBar addArrangedSubview:segment];}
+        UIView* first=_summaryBar.arrangedSubviews.firstObject;NSUInteger j=0;double base=0;
+        for(NSUInteger i=0;i<nums.count;i++){double n=[nums[i] doubleValue];if(n<=0)continue;if(j==0)base=n;else [_summaryBar.arrangedSubviews[j].widthAnchor constraintEqualToAnchor:first.widthAnchor multiplier:n/base].active=YES;j++;}
+    }
+    _summaryBar.backgroundColor=[AppColorProvider foregroundColor1];
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"] style:UIBarButtonItemStylePlain target:self action:@selector(profileMenu:)];
     _custom_status_label.text = TO_NSSTRING(_profile->status);
     _custom_status_label.hidden = _custom_status_label.text.length == 0;

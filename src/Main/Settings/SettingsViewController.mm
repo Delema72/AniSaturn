@@ -19,6 +19,7 @@
 #import "SettingsSecurityViewController.h"
 #import "SettingsPlaybackViewController.h"
 #import "ProfileFriendsViewController.h"
+#import "AniUpdatesViewController.h"
 #import <SafariServices/SafariServices.h>
 
 @interface SettingsViewController () <UITableViewDataSource, UITableViewDelegate>
@@ -130,7 +131,7 @@
         if (row == 1) {
             TransitionTableViewCell* cell = [table_view dequeueReusableCellWithIdentifier:[TransitionTableViewCell getIdentifier]];
             
-            [cell setName:@"Заявки и друзья"];
+            [cell setName:@"Обновления и заявки"];
             [cell setContent:nil];
             [cell setImage:[UIImage systemImageNamed:@"bell.fill"] tintColor:[AppColorProvider textColor] color:AniGlassSelectionColor()];
             return cell;
@@ -211,7 +212,7 @@
         if (row == 0) {
             [self onAppearanceSelected];
         } else if(row==1){
-            [self.navigationController pushViewController:[[ProfileFriendsViewController alloc] initWithProfileID:[[AppDataController sharedInstance] getMyProfileID] isMyProfile:YES] animated:YES];
+            [self.navigationController pushViewController:[AniUpdatesViewController new] animated:YES];
         } else if(row==2){[self showCache];
         } else if(row == 3) {
             [self.navigationController pushViewController:[SettingsPlaybackViewController new] animated:YES];

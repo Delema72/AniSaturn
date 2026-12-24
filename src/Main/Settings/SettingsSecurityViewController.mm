@@ -268,39 +268,55 @@
 
 
 -(void)onStatsPrivacyMenuItemSelected:(anixart::Profile::StatsPermission)permission {
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
+    _content_table_view.userInteractionEnabled=NO;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         api->profiles().edit_privacy_stats(permission);
-        return YES;
-    } withUICompletion:^{
-        self->_profile_preferences->privacy_stats = permission;
-        [self->_content_table_view reloadData];
+        self->_profile_preferences=api->profiles().my_preferences();
+        return !self->_profile_preferences;
+    } completion:^(BOOL failed){
+        self->_content_table_view.userInteractionEnabled=YES;
+        if(!failed){[self->_content_table_view reloadData];return;}
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Не удалось проверить сохранение" message:@"Откройте настройки снова, чтобы получить состояние с сервера." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];
     }];
 }
 -(void)onSocialPrivacyMenuItemSelected:(anixart::Profile::SocialPermission)permission {
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
+    _content_table_view.userInteractionEnabled=NO;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         api->profiles().edit_privacy_social(permission);
-        return YES;
-    } withUICompletion:^{
-        self->_profile_preferences->privacy_social = permission;
-        [self->_content_table_view reloadData];
+        self->_profile_preferences=api->profiles().my_preferences();
+        return !self->_profile_preferences;
+    } completion:^(BOOL failed){
+        self->_content_table_view.userInteractionEnabled=YES;
+        if(!failed){[self->_content_table_view reloadData];return;}
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Не удалось проверить сохранение" message:@"Откройте настройки снова, чтобы получить состояние с сервера." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];
     }];
 }
 -(void)onActivityPrivacyMenuItemSelected:(anixart::Profile::ActivityPermission)permission {
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
+    _content_table_view.userInteractionEnabled=NO;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         api->profiles().edit_privacy_activity(permission);
-        return YES;
-    } withUICompletion:^{
-        self->_profile_preferences->privacy_activity = permission;
-        [self->_content_table_view reloadData];
+        self->_profile_preferences=api->profiles().my_preferences();
+        return !self->_profile_preferences;
+    } completion:^(BOOL failed){
+        self->_content_table_view.userInteractionEnabled=YES;
+        if(!failed){[self->_content_table_view reloadData];return;}
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Не удалось проверить сохранение" message:@"Откройте настройки снова, чтобы получить состояние с сервера." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];
     }];
 }
 -(void)onFriendRequestsPrivacyMenuItemSelected:(anixart::Profile::FriendRequestPermission)permission {
-    [_api_proxy performAsyncBlock:^BOOL(anixart::Api* api) {
+    _content_table_view.userInteractionEnabled=NO;
+    [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         api->profiles().edit_privacy_friend_requests(permission);
-        return YES;
-    } withUICompletion:^{
-        self->_profile_preferences->privacy_friend_requests = permission;
-        [self->_content_table_view reloadData];
+        self->_profile_preferences=api->profiles().my_preferences();
+        return !self->_profile_preferences;
+    } completion:^(BOOL failed){
+        self->_content_table_view.userInteractionEnabled=YES;
+        if(!failed){[self->_content_table_view reloadData];return;}
+        UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Не удалось проверить сохранение" message:@"Откройте настройки снова, чтобы получить состояние с сервера." preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:^(UIAlertAction* x){[self.navigationController popViewControllerAnimated:YES];}]];[self presentViewController:a animated:YES completion:nil];
     }];
 }
 

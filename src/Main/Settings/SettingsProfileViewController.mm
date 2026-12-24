@@ -281,7 +281,7 @@
             self->_to_change_username = nil;
         }
         if (self->_to_change_custom_status) {
-            api->profiles().edit_status(TO_STDSTRING(self->_to_change_custom_status));
+            if(self->_to_change_custom_status.length)api->profiles().edit_status(TO_STDSTRING(self->_to_change_custom_status));else api->profiles().remove_status();
             self->_to_change_custom_status = nil;
         }
         

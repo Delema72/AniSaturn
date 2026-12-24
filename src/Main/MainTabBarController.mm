@@ -26,6 +26,7 @@
 #include "AniGlassMenuGeometry.hpp"
 #import "ProfilesTableViewController.h"
 #import "AniFeedViewController.h"
+#import "AniUpdatesViewController.h"
 #import "AniDesign.h"
 #import "AniBrandLogo.h"
 #import "AniContinueBanner.h"
@@ -395,9 +396,7 @@
 }
 -(void)clearFeedFilter{[_feedController setFilterQuery:@""];_feedSearch.navigationItem.leftBarButtonItem=nil;}
 -(void)openRequests {
-    auto id_=[_app_data_controller getMyProfileID];
-    ProfilesTableViewController* vc=[[ProfilesTableViewController alloc] initWithTableView:[UITableView new] pages:_api_proxy.api->profiles().friend_requests_in(0)];vc.title=@"Заявки в друзья";
-    [(UINavigationController*)self.selectedViewController pushViewController:vc animated:AniAnimationsEnabled()];
+    [(UINavigationController*)self.selectedViewController pushViewController:[AniUpdatesViewController new] animated:AniAnimationsEnabled()];
 }
 -(void)profileMenu:(UILongPressGestureRecognizer*)g {
     if(g.state!=UIGestureRecognizerStateBegan)return;
