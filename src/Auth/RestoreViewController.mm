@@ -13,6 +13,7 @@
 #import "LibanixartApi.h"
 #import "StringCvt.h"
 #import "AuthPerformer.h"
+#import "AniAuthForm.h"
 
 @interface RestoreViewController () <CodeEnterViewControllerDelegate> {
     anixart::ApiRestorePending::UPtr _pending_restore;
@@ -49,7 +50,7 @@
     _login_view = [TextErrorField new];
     _login_field = _login_view.field;
     _login_field.keyboardType = UIKeyboardTypeDefault;
-    _login_field.placeholder = NSLocalizedString(@"app.auth.username", "");
+    _login_field.placeholder = @"Никнейм или почта";
     _login_field.autocorrectionType = UITextAutocorrectionTypeNo;
     _login_field.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _login_field.returnKeyType = UIReturnKeyDone;
@@ -95,53 +96,22 @@
     
     _activity_indicator_view = [UIActivityIndicatorView new];
     
-    [self.view addSubview:_login_view];
-    [self.view addSubview:_password_view];
-    [self.view addSubview:_password_re_view];
-    [self.view addSubview:_restore_button];
-    [self.view addSubview:_activity_indicator_view];
+    UIStackView* form=AniAuthForm(self,@"Восстановление пароля",@"Укажите никнейм или почту, придумайте новый пароль и подтвердите кодом из письма.",@"key.horizontal");
+    _login_field.textContentType=UITextContentTypeUsername;
     
-    _login_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _password_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _password_re_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _restore_button.translatesAutoresizingMaskIntoConstraints = NO;
-    _activity_indicator_view.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [_login_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_login_view.heightAnchor constraintEqualToConstant:80.0],
-        [NSLayoutConstraint constraintWithItem:_login_view attribute:NSLayoutAttributeTop relatedBy:NSLayoutRelationEqual toItem:self.view attribute:NSLayoutAttributeBottom multiplier:0.34 constant:0],
-        [_login_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_password_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0],
-        [_password_view.heightAnchor constraintEqualToConstant:80.0],
-        [_password_view.topAnchor constraintEqualToAnchor:_login_view.bottomAnchor constant:5.0],
-        [_password_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_password_re_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20.0],
-        [_password_re_view.heightAnchor constraintEqualToConstant:80.0],
-        [_password_re_view.topAnchor constraintEqualToAnchor:_password_view.bottomAnchor constant:5.0],
-        [_password_re_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_restore_button.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_restore_button.heightAnchor constraintEqualToConstant:50],
-        [_restore_button.topAnchor constraintEqualToAnchor:_password_re_view.bottomAnchor constant:15.0],
-        [_restore_button.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_activity_indicator_view.centerYAnchor constraintEqualToAnchor:_restore_button.centerYAnchor],
-        [_activity_indicator_view.trailingAnchor constraintEqualToAnchor:_restore_button.layoutMarginsGuide.trailingAnchor]
-    ]];
+    _password_field.textContentType=UITextContentTypeNewPassword;_password_re_field.textContentType=UITextContentTypeNewPassword;
+    _login_field.placeholder=@"Никнейм или почта";
+    _password_field.placeholder=@"Новый пароль";_password_re_field.placeholder=@"Повторите пароль";
+    AniAuthField(form,_login_view,@"person");
+    
+    AniAuthField(form,_password_view,@"lock");AniAuthField(form,_password_re_view,@"lock.shield");
+    AniAuthButton(form,_restore_button,@"Получить код",@"envelope.badge",YES);
+    UIButton* help=[UIButton buttonWithType:UIButtonTypeSystem];[help setTitle:@"Нет доступа к почте?" forState:UIControlStateNormal];[help addTarget:self action:@selector(openHelp:) forControlEvents:UIControlEventTouchUpInside];[help.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[form addArrangedSubview:help];
+    _activity_indicator_view.color=UIColor.whiteColor;_activity_indicator_view.hidesWhenStopped=YES;[form addArrangedSubview:_activity_indicator_view];
 }
 
--(void)setupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
-    _login_field.textColor = [AppColorProvider textShyColor];
-    _login_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _password_field.textColor = [AppColorProvider textShyColor];
-    _password_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _password_re_field.textColor = [AppColorProvider textShyColor];
-    _password_re_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _restore_button.backgroundColor = [AppColorProvider primaryColor];
-}
+-(void)setupLayout {}
+-(void)openHelp:(UIButton*)sender{[UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://anixart-app.com/faq"] options:@{} completionHandler:nil];}
 
 -(BOOL)checkFieldAndShowError:(UITextField*)text_field {
     // check for empty
@@ -190,6 +160,8 @@
 }
 
 -(IBAction)restoreButtonTapped:(id)sender {
+    if(_activity_indicator_view.isAnimating)return;
+    [self.view endEditing:YES];
     if (![self checkFieldAndShowError:_login_field] ||
         ![self checkFieldAndShowError:_password_field] ||
         ![self checkFieldAndShowError:_password_re_field]) {
@@ -202,6 +174,8 @@
     
     __block RestoreCode error_code = RestoreCode::Success;
     
+    _pending_restore.reset();
+    _restore_button.enabled=NO;
     [_activity_indicator_view startAnimating];
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         try {
@@ -213,7 +187,8 @@
         return NO;
     } completion:^(BOOL errored) {
         [self->_activity_indicator_view stopAnimating];
-        if (!errored || error_code == RestoreCode::CodeAlreadySent) {
+        self->_restore_button.enabled=YES;
+        if (self->_pending_restore && (!errored || error_code == RestoreCode::CodeAlreadySent)) {
             CodeEnterViewController* view_controller = [CodeEnterViewController new];
             view_controller.delegate = self;
             if (error_code == RestoreCode::CodeAlreadySent) {
@@ -230,6 +205,9 @@
         
         NSString* error_msg = nil;
         switch (error_code) {
+            case RestoreCode::CodeAlreadySent:
+                error_msg=@"Код уже отправлялся, но сервер не подтвердил новую сессию. Подождите и повторите запрос.";
+                break;
             case RestoreCode::CodeCannotSend:
                 error_msg = NSLocalizedString(@"app.auth.error.cannot_send_code", "");
                 break;
@@ -253,6 +231,7 @@
     
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         try {
+            if(!self->_pending_restore)return YES;
             self->_pending_restore->resend();
         } catch (const anixart::RestoreResendError& e) {
             error_code = e.code;
@@ -289,6 +268,7 @@
     
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         try {
+            if(!self->_pending_restore)return YES;
             auto result = self->_pending_restore->verify(restore_code);
             profile = std::move(result.first);
             profile_token = std::move(result.second);

@@ -12,6 +12,7 @@
 #import "AuthChecker.h"
 #import "CodeEnterViewController.h"
 #import "AuthPerformer.h"
+#import "AniAuthForm.h"
 #import "StringCvt.h"
 
 @interface SignUpViewController () <CodeEnterViewControllerDelegate> {
@@ -116,62 +117,23 @@
     
     _activity_indicator_view = [UIActivityIndicatorView new];
     
-    [self.view addSubview:_login_view];
-    [self.view addSubview:_password_re_view];
-    [self.view addSubview:_password_view];
-    [self.view addSubview:_email_view];
-    [self.view addSubview:_signup_button];
-    [self.view addSubview:_activity_indicator_view];
-    
-    _login_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _password_re_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _password_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _email_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _signup_button.translatesAutoresizingMaskIntoConstraints = NO;
-    _activity_indicator_view.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [_login_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_login_view.heightAnchor constraintEqualToConstant:80.0],
-        [NSLayoutConstraint constraintWithItem:_login_view attribute:NSLayoutAttributeTop relatedBy:NSLayoutRelationEqual toItem:self.view attribute:NSLayoutAttributeBottom multiplier:0.28 constant:0],
-        [_login_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_password_re_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_password_re_view.heightAnchor constraintEqualToConstant:80.0],
-        [_password_re_view.topAnchor constraintEqualToAnchor:_password_view.bottomAnchor constant:5.0],
-        [_password_re_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_password_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_password_view.heightAnchor constraintEqualToConstant:80.0],
-        [_password_view.topAnchor constraintEqualToAnchor:_email_view.bottomAnchor constant:5.0],
-        [_password_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_email_view.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_email_view.heightAnchor constraintEqualToConstant:80.0],
-        [_email_view.topAnchor constraintEqualToAnchor:_login_view.bottomAnchor constant:5.0],
-        [_email_view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_signup_button.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-20],
-        [_signup_button.heightAnchor constraintEqualToConstant:50],
-        [_signup_button.topAnchor constraintEqualToAnchor:_password_re_view.bottomAnchor constant:15.0],
-        [_signup_button.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:10.0],
-        
-        [_activity_indicator_view.centerYAnchor constraintEqualToAnchor:_signup_button.centerYAnchor],
-        [_activity_indicator_view.trailingAnchor constraintEqualToAnchor:_signup_button.layoutMarginsGuide.trailingAnchor]
-    ]];
+    UIStackView* form=AniAuthForm(self,@"Новый аккаунт",@"Зарегистрируйтесь в Anixart. Подтверждение придёт на указанный email.",@"person.badge.plus");
+    _login_field.textContentType=UITextContentTypeUsername;
+    _email_field.textContentType=UITextContentTypeEmailAddress;
+    _password_field.textContentType=UITextContentTypeNewPassword;_password_re_field.textContentType=UITextContentTypeNewPassword;
+    _login_field.placeholder=@"Никнейм";_email_field.placeholder=@"Электронная почта";
+    _password_field.placeholder=@"Новый пароль";_password_re_field.placeholder=@"Повторите пароль";
+    AniAuthField(form,_login_view,@"person");
+    AniAuthField(form,_email_view,@"envelope");
+    AniAuthField(form,_password_view,@"lock");AniAuthField(form,_password_re_view,@"lock.shield");
+    UILabel* note=[UILabel new];note.text=@"Создавая аккаунт, вы принимаете условия Anixart.";note.font=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];note.textColor=[UIColor colorWithRed:.85 green:.79 blue:.94 alpha:1];note.numberOfLines=0;[form addArrangedSubview:note];
+    UIButton* rules=[UIButton buttonWithType:UIButtonTypeSystem];[rules setTitle:@"Условия использования и конфиденциальность" forState:UIControlStateNormal];rules.titleLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];rules.titleLabel.adjustsFontSizeToFitWidth=YES;[rules addTarget:self action:@selector(openTerms:) forControlEvents:UIControlEventTouchUpInside];[rules.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[form addArrangedSubview:rules];
+    AniAuthButton(form,_signup_button,@"Получить код",@"envelope.badge",YES);
+    _activity_indicator_view.color=UIColor.whiteColor;_activity_indicator_view.hidesWhenStopped=YES;[form addArrangedSubview:_activity_indicator_view];
 }
 
--(void)setupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
-    _login_field.textColor = [AppColorProvider textShyColor];
-    _login_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _email_field.textColor = [AppColorProvider textShyColor];
-    _email_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _password_field.textColor = [AppColorProvider textShyColor];
-    _password_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _password_re_field.textColor = [AppColorProvider textShyColor];
-    _password_re_field.backgroundColor = [AppColorProvider foregroundColor1];
-    _signup_button.backgroundColor = [AppColorProvider primaryColor];
-}
+-(void)setupLayout {}
+-(void)openTerms:(UIButton*)sender{UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Документы Anixart" message:nil preferredStyle:UIAlertControllerStyleActionSheet];[a addAction:[UIAlertAction actionWithTitle:@"Условия использования" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://anixart-app.com/terms"] options:@{} completionHandler:nil];}]];[a addAction:[UIAlertAction actionWithTitle:@"Политика конфиденциальности" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://anixart-app.com/privacy"] options:@{} completionHandler:nil];}]];[a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];a.popoverPresentationController.sourceView=sender;a.popoverPresentationController.sourceRect=sender.bounds;[self presentViewController:a animated:YES completion:nil];}
 
 -(BOOL)checkFieldAndShowError:(UITextField*)text_field {
     if (text_field == _login_field) {
@@ -243,6 +205,8 @@
 }
 
 -(IBAction)signupButtonTapped:(id)sender {
+    if(_activity_indicator_view.isAnimating)return;
+    [self.view endEditing:YES];
     if (![self checkFieldAndShowError:_login_field] ||
         ![self checkFieldAndShowError:_email_field] ||
         ![self checkFieldAndShowError:_password_field] ||
@@ -256,6 +220,8 @@
     std::string password = TO_STDSTRING(_password_field.text);
     __block SignUpCode error_code = SignUpCode::Success;
     
+    _pending_signup.reset();
+    _signup_button.enabled=NO;
     [_activity_indicator_view startAnimating];
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         try {
@@ -267,7 +233,8 @@
         return NO;
     } completion:^(BOOL errored) {
         [self->_activity_indicator_view stopAnimating];
-        if (!errored || error_code == SignUpCode::CodeAlreadySent) {
+        self->_signup_button.enabled=YES;
+        if (self->_pending_signup && (!errored || error_code == SignUpCode::CodeAlreadySent)) {
             CodeEnterViewController* view_controller = [CodeEnterViewController new];
             view_controller.delegate = self;
             if (error_code == SignUpCode::CodeAlreadySent) {
@@ -292,6 +259,9 @@
         
         NSString* error_msg = nil;
         switch (error_code) {
+            case SignUpCode::CodeAlreadySent:
+                error_msg=@"Код уже отправлялся, но сервер не подтвердил новую сессию. Подождите и повторите запрос.";
+                break;
             case SignUpCode::CodeCannotSend:
                 error_msg = NSLocalizedString(@"app.auth.error.cannot_send_code", "");
                 break;
@@ -318,6 +288,7 @@
     
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         try {
+            if(!self->_pending_signup)return YES;
             self->_pending_signup->resend();
         } catch (const anixart::ResendError& e) {
             error_code = e.code;
@@ -354,6 +325,7 @@
     
     [_api_proxy asyncCall:^BOOL(anixart::Api* api) {
         try {
+            if(!self->_pending_signup)return YES;
             auto signup_ret = self->_pending_signup->verify(signup_code);
             profile = std::move(signup_ret.first);
             profile_token = std::move(signup_ret.second);

@@ -9,6 +9,7 @@
 #import "CodeEnterViewController.h"
 #import "TextErrorField.h"
 #import "AppColor.h"
+#import "AniAuthForm.h"
 
 @interface CodeEnterViewController () <UITextFieldDelegate>
 @property(nonatomic, retain) TextErrorField* code_view;
@@ -34,6 +35,7 @@
     _code_view = [TextErrorField new];
     _code_field = _code_view.field;
     _code_field.keyboardType = UIKeyboardTypeDefault;
+    _code_field.textContentType=UITextContentTypeOneTimeCode;
     _code_field.placeholder = NSLocalizedString(@"app.code_enter.code_enter", "");
     _code_field.autocorrectionType = UITextAutocorrectionTypeNo;
     _code_field.autocapitalizationType = UITextAutocapitalizationTypeNone;
@@ -60,53 +62,15 @@
     
     _activity_indicator_view = [UIActivityIndicatorView new];
     
-    [self.view addSubview:_code_view];
-    [self.view addSubview:_check_spam_label];
-    [self.view addSubview:_resend_button];
-    [self.view addSubview:_submit_button];
-    [self.view addSubview:_activity_indicator_view];
-    
-    _code_view.translatesAutoresizingMaskIntoConstraints = NO;
-    _check_spam_label.translatesAutoresizingMaskIntoConstraints = NO;
-    _resend_button.translatesAutoresizingMaskIntoConstraints = NO;
-    _submit_button.translatesAutoresizingMaskIntoConstraints = NO;
-    _activity_indicator_view.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [_code_view.leadingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.leadingAnchor],
-        [_code_view.trailingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.trailingAnchor],
-        [_code_view.heightAnchor constraintEqualToConstant:80.0],
-        
-        [_check_spam_label.topAnchor constraintEqualToAnchor:_code_view.bottomAnchor constant:8],
-        [_check_spam_label.leadingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.leadingAnchor],
-        [_check_spam_label.trailingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.trailingAnchor],
-        
-        [_resend_button.topAnchor constraintEqualToAnchor:_check_spam_label.bottomAnchor constant:8],
-        [_resend_button.leadingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.leadingAnchor],
-        [_resend_button.trailingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.trailingAnchor],
-        [_resend_button.centerYAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.centerYAnchor],
-        [_resend_button.heightAnchor constraintEqualToConstant:60.0],
-        
-        [_submit_button.topAnchor constraintEqualToAnchor:_resend_button.bottomAnchor constant:8],
-        [_submit_button.leadingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.leadingAnchor],
-        [_submit_button.trailingAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.trailingAnchor],
-        [_submit_button.heightAnchor constraintEqualToConstant:50.0],
-        
-        [_activity_indicator_view.topAnchor constraintEqualToAnchor:_submit_button.bottomAnchor constant:10.0],
-        [_activity_indicator_view.centerXAnchor constraintEqualToAnchor:self.view.layoutMarginsGuide.centerXAnchor],
-    ]];
-    
-    if (_code_error_text) {
-        [_code_view showError:_code_error_text];
-    }
+    UIStackView* form=AniAuthForm(self,@"Подтверждение почты",@"Введите код из письма Anixart. Если письмо не пришло, проверьте папку «Спам».",@"envelope.badge.shield.half.filled");
+    _code_field.placeholder=@"Код из письма";
+    AniAuthField(form,_code_view,@"number");
+    AniAuthButton(form,_submit_button,@"Подтвердить",@"checkmark.circle",YES);
+    AniAuthButton(form,_resend_button,@"Отправить код повторно",@"arrow.clockwise",NO);
+    _activity_indicator_view.color=UIColor.whiteColor;_activity_indicator_view.hidesWhenStopped=YES;[form addArrangedSubview:_activity_indicator_view];
+    if(_code_error_text)[_code_view showError:_code_error_text];
 }
-
--(void)setupLayout {
-    self.view.backgroundColor = [AppColorProvider backgroundColor];
-    _code_field.textColor = [AppColorProvider textShyColor];
-    _code_field.backgroundColor = [AppColorProvider foregroundColor1];
-    [_resend_button setTitleColor:[AppColorProvider primaryColor] forState:UIControlStateNormal];
-    _submit_button.backgroundColor = [AppColorProvider primaryColor];
-}
+-(void)setupLayout {}
 
 -(void)showCodeError:(NSString*)error_message {
     if (!_code_view) {
@@ -126,16 +90,23 @@
 }
 
 -(IBAction)onResendButtonPressed:(UIButton*)sender {
+    if(_activity_indicator_view.isAnimating||!_delegate)return;
+    _submit_button.enabled=NO;_resend_button.enabled=NO;
     [_activity_indicator_view startAnimating];
     [_delegate didResendForCodeEnterViewController:self completionHandler:^(BOOL errored) {
-        [self->_activity_indicator_view stopAnimating];
+        [self->_activity_indicator_view stopAnimating];self->_submit_button.enabled=YES;self->_resend_button.enabled=YES;
     }];
 }
 
 -(IBAction)onSubmitButtonPressed:(UIButton*)sender {
+    if(_activity_indicator_view.isAnimating||!_delegate)return;
+    NSString* code=[_code_field.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if(!code.length){[self showCodeError:@"Введите код из письма"];return;}
+    [self.view endEditing:YES];[self showCodeError:nil];
+    _submit_button.enabled=NO;_resend_button.enabled=NO;
     [_activity_indicator_view startAnimating];
-    [_delegate codeEnterViewController:self didSubmitedCode:_code_field.text completionHandler:^(BOOL errored) {
-        [self->_activity_indicator_view stopAnimating];
+    [_delegate codeEnterViewController:self didSubmitedCode:code completionHandler:^(BOOL errored) {
+        [self->_activity_indicator_view stopAnimating];self->_submit_button.enabled=YES;self->_resend_button.enabled=YES;
     }];
 }
 
