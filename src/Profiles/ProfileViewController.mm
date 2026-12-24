@@ -37,6 +37,7 @@
 #import "AniSocialLists.h"
 #import "AniAccountParity.h"
 #import "AniAccountRequests.h"
+#import "AniShowcaseView.h"
 
 @class ProfileStatsBlockView;
 @class ProfileActionsView;
@@ -182,6 +183,11 @@
 @property(nonatomic) NSInteger activeSection,lastPinned;
 @property(nonatomic,strong) NSArray* sectionOrder;
 @property(nonatomic,strong) NSDictionary* rawProfile;
+@property(nonatomic,strong) AniShowcaseView* showcaseContent;
+@property(nonatomic,strong) NSDictionary* badgePreview;
+@property(nonatomic) BOOL loadingBadgePreview;
+@property(nonatomic,strong) LoadableImageView* profileCover;
+@property(nonatomic,strong) UIButton* friendsButton;
 @property(nonatomic, retain) UIButton* action_button;
 
 @property(nonatomic, retain) ProfileStatsBlockView* stats_view;
@@ -873,7 +879,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
 -(void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if(_is_my_profile)[[PlayerController sharedInstance] flushHistory];
-    if(_is_ui_inited){_historyNeedsRefresh=NO;[self loadProfile];}
+    if(_is_ui_inited){_historyNeedsRefresh=NO;_badgePreview=nil;[self loadProfile];}
 }
 -(void)onWatchHistoryChanged:(NSNotification*)notification {
     if(_is_my_profile)_historyNeedsRefresh=YES;
@@ -1004,6 +1010,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     hero.clipsToBounds=YES;
     AniSnowView* ambient=[[AniSnowView alloc] initWithFrame:CGRectZero];
     ambient.translatesAutoresizingMaskIntoConstraints=NO;
+    _profileCover=[LoadableImageView new];_profileCover.contentMode=UIViewContentModeScaleAspectFill;_profileCover.clipsToBounds=YES;_profileCover.hidden=YES;_profileCover.translatesAutoresizingMaskIntoConstraints=NO;[hero addSubview:_profileCover];[NSLayoutConstraint activateConstraints:@[[_profileCover.topAnchor constraintEqualToAnchor:hero.topAnchor],[_profileCover.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor],[_profileCover.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor],[_profileCover.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor]]];
     [hero addSubview:ambient];
     AniGlassView* material=[[AniGlassView alloc] initWithInteractive:NO];
     material.translatesAutoresizingMaskIntoConstraints=NO;
@@ -1052,7 +1059,8 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [identity.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-20],
         [identity.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-18]
     ]];
-    [_content_stack_view addArrangedSubview:_stats_view];
+    [_content_stack_view addArrangedSubview:_stats_view];_stats_view.hidden=YES;
+    _friendsButton=[UIButton buttonWithType:UIButtonTypeSystem];[_friendsButton setImage:[UIImage systemImageNamed:@"person.2"] forState:UIControlStateNormal];[_friendsButton setTitle:@"Друзья" forState:UIControlStateNormal];_friendsButton.titleLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];[_friendsButton addTarget:self action:@selector(openFriendsFromHero:) forControlEvents:UIControlEventTouchUpInside];AniStyleCard(_friendsButton,18);_friendsButton.translatesAutoresizingMaskIntoConstraints=NO;[_content_stack_view addArrangedSubview:_friendsButton];[NSLayoutConstraint activateConstraints:@[[_friendsButton.heightAnchor constraintGreaterThanOrEqualToConstant:44],[_friendsButton.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor]]];
     _lastPinned=-1;_activeSection=0;_sectionOrder=@[@0,@1,@2,@3,@4,@5];
     _showcaseTabs=[UIScrollView new];_showcaseTabs.showsHorizontalScrollIndicator=NO;_showcaseTabs.translatesAutoresizingMaskIntoConstraints=NO;
     UIStackView* tabRow=[UIStackView new];_showcaseRow=tabRow;tabRow.axis=UILayoutConstraintAxisHorizontal;tabRow.spacing=8;tabRow.translatesAutoresizingMaskIntoConstraints=NO;[_showcaseTabs addSubview:tabRow];
@@ -1069,10 +1077,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
         [tabRow.bottomAnchor constraintEqualToAnchor:_showcaseTabs.contentLayoutGuide.bottomAnchor],
         [tabRow.heightAnchor constraintEqualToAnchor:_showcaseTabs.frameLayoutGuide.heightAnchor]
     ]];
-    _previewLabel=[UILabel new];_previewLabel.numberOfLines=0;_previewLabel.textColor=[AppColorProvider textColor];_previewLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    _previewAction=[UIButton buttonWithType:UIButtonTypeSystem];[_previewAction setTitle:@"Открыть все" forState:UIControlStateNormal];[_previewAction addTarget:self action:@selector(openSelectedSection:) forControlEvents:UIControlEventTouchUpInside];
-    _previewCard=[[UIStackView alloc] initWithArrangedSubviews:@[_previewLabel,_previewAction]];_previewCard.axis=UILayoutConstraintAxisVertical;_previewCard.spacing=12;_previewCard.layoutMargins=UIEdgeInsetsMake(16,16,16,16);_previewCard.layoutMarginsRelativeArrangement=YES;AniStyleCard(_previewCard,24);_previewCard.translatesAutoresizingMaskIntoConstraints=NO;
-    [_content_stack_view addArrangedSubview:_previewCard];[_previewCard.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active=YES;_previewCard.hidden=YES;
+    _showcaseContent=[AniShowcaseView new];_showcaseContent.translatesAutoresizingMaskIntoConstraints=NO;[_content_stack_view addArrangedSubview:_showcaseContent];[_showcaseContent.widthAnchor constraintEqualToAnchor:_content_stack_view.layoutMarginsGuide.widthAnchor].active=YES;
     if(_is_my_profile){UIButton* config=[UIButton buttonWithType:UIButtonTypeSystem];[config setTitle:@"Настройки витрины" forState:UIControlStateNormal];[config addTarget:self action:@selector(openShowcaseSettings:) forControlEvents:UIControlEventTouchUpInside];[_content_stack_view addArrangedSubview:config];}
     _summaryCard=[UIView new]; AniStyleCard(_summaryCard,24);
     _summaryLabel=[UILabel new]; _summaryLabel.numberOfLines=0;
@@ -1141,7 +1146,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     NSURL* avatar_url = [NSURL URLWithString:TO_NSSTRING(_profile->avatar_url)];
     [_avatar_image_view tryLoadImageWithURL:avatar_url];
     
-    for(UIView* v in @[_summaryCard,_previewCard,_named_sections_view]){v.userInteractionEnabled=YES;for(NSNumber* d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight)]){UISwipeGestureRecognizer* g=[[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipeSection:)];g.direction=(UISwipeGestureRecognizerDirection)d.integerValue;[v addGestureRecognizer:g];}}
+    for(UIView* v in @[_showcaseContent]){v.userInteractionEnabled=YES;for(NSNumber* d in @[@(UISwipeGestureRecognizerDirectionLeft),@(UISwipeGestureRecognizerDirectionRight)]){UISwipeGestureRecognizer* g=[[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipeSection:)];g.direction=(UISwipeGestureRecognizerDirection)d.integerValue;[v addGestureRecognizer:g];}}
     _is_ui_inited = YES;
 }
 
@@ -1180,7 +1185,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     _memberLabel.hidden=_memberLabel.text.length==0;
     BOOL statsHidden=!_is_my_profile&&_profile->is_stats_hidden;
     BOOL countsHidden=!_is_my_profile&&_profile->is_counts_hidden;
-    _stats_view.hidden=countsHidden;
+    _stats_view.hidden=YES;[_friendsButton setTitle:countsHidden?@"Друзья":[NSString stringWithFormat:@"Друзья · %d",_profile->friend_count] forState:UIControlStateNormal];
     _lists_section_view.hidden=statsHidden||countsHidden;
     _watch_dynamics_section_view.hidden=statsHidden;
     _summaryCard.hidden=statsHidden;
@@ -1269,7 +1274,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     }
     [self applyShowcase];
     long long ident=static_cast<int64_t>(_profile->id);
-    AniAccountRequest([NSString stringWithFormat:@"/profile/%lld",ident],nil,^(NSDictionary* d){NSDictionary* p=AniDict(d[@"profile"]);if(![p[@"id"] isKindOfClass:NSNumber.class]||[p[@"id"] longLongValue]!=ident||!self->_profile||static_cast<int64_t>(self->_profile->id)!=ident)return;self.rawProfile=p;NSInteger pinned=[p[@"pinned_section_id"] isKindOfClass:NSNumber.class]?[p[@"pinned_section_id"] integerValue]:0;if(pinned<0||pinned>5)pinned=0;if(self.lastPinned!=pinned){self.lastPinned=pinned;self.activeSection=pinned;NSMutableArray* order=[NSMutableArray arrayWithObject:@(pinned)];for(NSInteger i=0;i<6;i++)if(i!=pinned)[order addObject:@(i)];self.sectionOrder=order;UIStackView* row=self.showcaseRow;for(UIButton* button in self.tabButtons){[row removeArrangedSubview:button];[button removeFromSuperview];}for(NSNumber* i in order)[row addArrangedSubview:self.tabButtons[i.integerValue]];}[self applyShowcase];});
+    AniAccountRequest([NSString stringWithFormat:@"/profile/%lld",ident],nil,^(NSDictionary* d){NSDictionary* p=AniDict(d[@"profile"]);if(![p[@"id"] isKindOfClass:NSNumber.class]||[p[@"id"] longLongValue]!=ident||!self->_profile||static_cast<int64_t>(self->_profile->id)!=ident)return;self.rawProfile=p;NSString* cover=AniText(p[@"theme_background_url"]);NSURL* coverURL=[NSURL URLWithString:cover];self.profileCover.hidden=![coverURL.scheme.lowercaseString isEqual:@"https"]||!coverURL.host.length;if(!self.profileCover.hidden)[self.profileCover tryLoadImageWithURL:coverURL];NSInteger pinned=[p[@"pinned_section_id"] isKindOfClass:NSNumber.class]?[p[@"pinned_section_id"] integerValue]:0;if(pinned<0||pinned>5)pinned=0;if(self.lastPinned!=pinned){self.lastPinned=pinned;self.activeSection=pinned;NSMutableArray* order=[NSMutableArray arrayWithObject:@(pinned)];for(NSInteger i=0;i<6;i++)if(i!=pinned)[order addObject:@(i)];self.sectionOrder=order;UIStackView* row=self.showcaseRow;for(UIButton* button in self.tabButtons){[row removeArrangedSubview:button];[button removeFromSuperview];}for(NSNumber* i in order)[row addArrangedSubview:self.tabButtons[i.integerValue]];}[self applyShowcase];});
 }
 
 -(void)loadProfile {
@@ -1414,6 +1419,7 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     [self.navigationController pushViewController:[[CommentRepliesViewController alloc] initWithReplyToComment:comment] animated:YES];
 }
 
+-(void)openFriendsFromHero:(UIButton*)sender{[self didFriendsPressedForProfileStatsBlockView:nil];}
 -(void)selectSection:(UIButton*)sender{_activeSection=sender.tag;[self applyShowcase];}
 -(void)swipeSection:(UISwipeGestureRecognizer*)g{NSInteger index=[_sectionOrder indexOfObject:@(_activeSection)];if(index==NSNotFound)return;NSInteger next=index+(g.direction==UISwipeGestureRecognizerDirectionLeft?1:-1);if(next>=0&&next<_sectionOrder.count){_activeSection=[_sectionOrder[next] integerValue];[self applyShowcase];}}
 -(void)openShowcaseSettings:(UIButton*)sender{[self.navigationController pushViewController:[[AniShowcaseSettings alloc] initWithStyle:UITableViewStyleInsetGrouped] animated:YES];}
@@ -1421,24 +1427,11 @@ static size_t PROFILE_WATCH_DYNAMICS_COLLECTION_VIEW_HEIGHT = 200;
     if(!_profile||!_tabButtons.count)return;
     for(UIButton* b in _tabButtons){b.backgroundColor=b.tag==_activeSection?[AppColorProvider foregroundColor1]:[AppColorProvider foregroundColor2];[b setTitleColor:b.tag==_activeSection?[AppColorProvider primaryColor]:[AppColorProvider textColor] forState:UIControlStateNormal];b.accessibilityTraits=b.tag==_activeSection?UIAccessibilityTraitSelected|UIAccessibilityTraitButton:UIAccessibilityTraitButton;}
     UIButton* current=_tabButtons[_activeSection];[_showcaseTabs layoutIfNeeded];[_showcaseTabs scrollRectToVisible:[current convertRect:current.bounds toView:_showcaseTabs] animated:AniAnimationsEnabled()];
-    BOOL privateStats=!_is_my_profile&&_profile->is_stats_hidden;
-    BOOL privateCounts=!_is_my_profile&&_profile->is_counts_hidden;
-    _summaryCard.hidden=_activeSection!=0||privateStats;
-    _lists_section_view.hidden=_activeSection!=0||privateStats||privateCounts;
-    _watch_dynamics_section_view.hidden=_activeSection!=0||privateStats;
-    _history_section_view.hidden=_activeSection!=0||privateStats;
-    _votes_section_view.hidden=_activeSection!=1||privateStats;
-    _named_sections_view.hidden=(_activeSection>1)||(_activeSection==1&&(_profile->votes.empty()||privateStats))||(_activeSection==0&&privateStats);
-    _previewCard.hidden=_activeSection==0&&!privateStats||_activeSection==1&&!privateStats&&!_profile->votes.empty();
-    _previewAction.hidden=(_activeSection==0)||(_activeSection==1&&privateStats);
-    NSMutableArray* rows=[NSMutableArray array];
-    if(privateStats&&_activeSection<=1)[rows addObject:@"Статистика скрыта пользователем"];
-    else if(_activeSection==1)[rows addObject:@"Оценки"];
-    else if(_activeSection==2){for(auto& c:_profile->collections_preview)if(c&&rows.count<4)[rows addObject:TO_NSSTRING(c->title)];}
-    else if(_activeSection==3){for(auto& c:_profile->release_comments_preview)if(c&&rows.count<4){NSString* title=c->release?TO_NSSTRING(c->release->title_ru):@"Комментарий";[rows addObject:title];}}
-    else if(_activeSection==4){for(auto& v:_profile->release_videos_preview)if(v&&rows.count<4)[rows addObject:TO_NSSTRING(v->title)];}
-    else if(_activeSection==5){NSString* badge=TO_NSSTRING(_profile->badge.name);if(badge.length)[rows addObject:badge];}
-    _previewLabel.text=rows.count?[rows componentsJoinedByString:@"\n\n"]:@"Откройте весь раздел, чтобы увидеть доступные данные.";
+    _summaryCard.hidden=YES;_named_sections_view.hidden=YES;
+    __weak typeof(self) weakSelf=self;
+    [_showcaseContent showProfile:_profile raw:_rawProfile badges:_badgePreview section:_activeSection own:_is_my_profile openRelease:^(anixart::Release::Ptr r){[weakSelf.navigationController pushViewController:[[ReleaseViewController alloc] initWithRelease:r] animated:YES];} openAll:^{[weakSelf openSelectedSection:nil];}];
+    if(_activeSection==5&&!_badgePreview&&!_loadingBadgePreview){_loadingBadgePreview=YES;long long ident=static_cast<int64_t>(_profile->id);AniAccountRequest([NSString stringWithFormat:@"/profile/%lld/badge/list",ident],nil,^(NSDictionary* d){self.loadingBadgePreview=NO;if(d&&self->_profile&&static_cast<int64_t>(self->_profile->id)==ident){self.badgePreview=d;if(self.activeSection==5)[self applyShowcase];}});}
+
 }
 -(void)openSelectedSection:(UIButton*)sender{
     if(_activeSection==1)[self onVotesShowAllPressed];
