@@ -136,9 +136,19 @@ anixart::Pageable<anixart::Release>::UPtr AniMakeRecommendationPages(anixart::Ap
     _results=[[ReleasesViewController alloc] initWithPages:std::move(pages)];[self addChildViewController:_results];
     [self.view insertSubview:_results.view belowSubview:_header];_results.view.translatesAutoresizingMaskIntoConstraints=NO;
     [NSLayoutConstraint activateConstraints:@[
-        [_results.view.topAnchor constraintEqualToAnchor:_header.bottomAnchor constant:4],
+        // The list occupies the entire page, like the neighbouring floating categories.
+        // Its safe area keeps the first result below the settings header at rest, while
+        // subsequent results can scroll underneath the actual glass material.
+        [_results.view.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_results.view.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_results.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_results.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
-    ]];[_results didMoveToParentViewController:self];
+    ]];
+    // 4 pt above the header + its 62 pt height + 4 pt below it. A child safe-area
+    // inset, rather than a clipped viewport or contentInset, supports both the
+    // table and poster-grid display styles and preserves the pager/menu insets.
+    UIEdgeInsets resultsInsets=_results.additionalSafeAreaInsets;
+    resultsInsets.top=70;
+    _results.additionalSafeAreaInsets=resultsInsets;
+    [_results didMoveToParentViewController:self];
 }
 @end
