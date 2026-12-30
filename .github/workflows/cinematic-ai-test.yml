@@ -1,6 +1,9 @@
 name: Neural SR 2.8.8 experimental IPA
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ios-pipersr-2.8.8-test
 permissions:
   contents: read
 jobs:
