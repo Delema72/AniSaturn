@@ -11,6 +11,7 @@
 @property(nonatomic,readonly) float gain;
 @property(nonatomic,readonly) NSInteger enhancementMode;
 @property(nonatomic,readonly) BOOL displayingEnhancedFrame;
+@property(nonatomic,readonly) BOOL neuralFrameApplied;
 @property(nonatomic,readonly,strong) UIView* enhancedView;
 @property(nonatomic,readonly,strong,nullable) UIColor* ambientColor;
 -(void)preparePlayer:(AVPlayer*)player;

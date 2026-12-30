@@ -9,7 +9,7 @@ jobs:
       xcode: '26.4.1'
     resource_class: m4pro.medium
     environment:
-      APP_VERSION: '2.8.6'
+      APP_VERSION: '2.8.7'
       BUNDLE_ID: 'anidelux.tg.cinematic'
     steps:
       - checkout
@@ -52,7 +52,7 @@ jobs:
           name: Build unsigned device app
           command: |
             set -euo pipefail
-            cmake -G Xcode -S . -B build -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_CXX_STANDARD=20 -DCMAKE_OBJCXX_STANDARD=20 -DVER_SHORT="$APP_VERSION" -DVER_BUILD=22 -DBUNDLE_ID="$BUNDLE_ID"
+            cmake -G Xcode -S . -B build -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_CXX_STANDARD=20 -DCMAKE_OBJCXX_STANDARD=20 -DVER_SHORT="$APP_VERSION" -DVER_BUILD=23 -DBUNDLE_ID="$BUNDLE_ID"
             xcodebuild -project build/AniSaturn.xcodeproj -scheme AniSaturn -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build_derived CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" | tee build.log
       - run:
           name: Verify and package IPA
@@ -72,14 +72,14 @@ jobs:
             cp docs/CINEMATIC_AI_EXPERIMENT.md docs/DEPTH_MODEL_LICENSE.txt "$APP/"
             mkdir -p Payload
             ditto "$APP" Payload/AniSaturn.app
-            ditto -c -k --keepParent Payload Anidelux-Cinematic-AI-2.8.6-test.ipa
-            unzip -tq Anidelux-Cinematic-AI-2.8.6-test.ipa
-            unzip -Z1 Anidelux-Cinematic-AI-2.8.6-test.ipa > manifest.txt
+            ditto -c -k --keepParent Payload Anidelux-Cinematic-AI-2.8.7-test.ipa
+            unzip -tq Anidelux-Cinematic-AI-2.8.7-test.ipa
+            unzip -Z1 Anidelux-Cinematic-AI-2.8.7-test.ipa > manifest.txt
             grep -Fx 'Payload/AniSaturn.app/AniSaturn' manifest.txt
             grep -F 'Payload/AniSaturn.app/DepthAnythingV2SmallF16.mlmodelc/' manifest.txt
-            shasum -a 256 Anidelux-Cinematic-AI-2.8.6-test.ipa
+            shasum -a 256 Anidelux-Cinematic-AI-2.8.7-test.ipa
       - store_artifacts:
-          path: Anidelux-Cinematic-AI-2.8.6-test.ipa
+          path: Anidelux-Cinematic-AI-2.8.7-test.ipa
       - store_artifacts:
           path: build.log
 workflows:

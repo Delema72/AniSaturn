@@ -1,6 +1,8 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <cstdint>
 
 namespace ani::cinema {
 struct Placement {
@@ -22,6 +24,27 @@ inline double enhancementFactor(int mode,double sourceWidth,double sourceHeight)
     if(mode==4)return std::min(1.5,1920./dim);
     double desired=mode==1?1.25:mode==2?1.6:mode==3?2.:1.;
     return std::max(1.,std::min(desired,2560./dim));
+}
+struct SceneSignature {
+    std::array<uint8_t,64> luma{};
+    bool valid=false;
+};
+inline float sceneConfidence(const SceneSignature& current,const SceneSignature& previous,double age) {
+    if(!current.valid||!previous.valid||!std::isfinite(age)||age<-.02||age>1.5)return 0.f;
+    float difference=0.f;
+    for(unsigned i=0;i<64;i++)difference+=std::abs(int(current.luma[i])-int(previous.luma[i]))/255.f;
+    difference/=64.f;
+    // Large discontinuities never reuse depth; modest changes fade illumination.
+    if(difference>=.095f)return 0.f;
+    float content=std::clamp(1.f-difference/.095f,0.f,1.f);
+    // Near-identical static animation frames can safely keep a map longer.
+    double grace=difference<.015f?1.50:.48;
+    if(age>grace)return 0.f;
+    float freshness=float(std::clamp((grace-age)/(grace*.75),0.,1.));
+    return content*freshness;
+}
+inline double neuralInterval(double elapsed) {
+    return std::isfinite(elapsed)&&elapsed>0?std::clamp(elapsed*1.5,.12,.65):.18;
 }
 inline unsigned cinematicSlowStreak(unsigned prior,double gpuSeconds,double budget=.030) {
     // Unavailable/zero GPU timestamps are not measurements. Leave the streak unchanged.

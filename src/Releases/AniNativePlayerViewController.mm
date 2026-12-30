@@ -422,7 +422,7 @@ static NSString* formatTime(double seconds) {
 -(void)displayFrame:(CADisplayLink*)link {
     [_processing renderFrameAtHostTime:link.targetTimestamp>0?link.targetTimestamp:link.timestamp];
     BOOL enhanced=_processing.displayingEnhancedFrame;
-    NSString* fxTitle=enhanced?(_processing.enhancementMode==5?@"AI+":@"FX+"):@"FX";
+    NSString* fxTitle=enhanced?(_processing.neuralFrameApplied?@"AI+":@"FX+"):@"FX";
     if(![_fxButton.currentTitle isEqualToString:fxTitle]){
         [_fxButton setTitle:fxTitle forState:UIControlStateNormal];
         _fxButton.tintColor=enhanced?tintViolet():UIColor.whiteColor;
@@ -580,7 +580,7 @@ static NSString* formatTime(double seconds) {
             [self addSection:@"Улучшение изображения"];
             NSArray* names=@[@"Выкл.",@"Мягкий",@"Anime",@"Высокое",@"Cinematic",@"Cinematic AI"];
             [self addChoiceGrid:names keys:@[@"enhance-0",@"enhance-1",@"enhance-2",@"enhance-3",@"enhance-4",@"enhance-5"] selected:_processing.enhancementMode columns:3];
-            [self addNote:_processing.canRelight?@"AI: нейросеть оценивает глубину и добавляет мягкий объём и свет. При перегреве или задержке останется исходное видео.":@"Cinematic AI требует iOS 17+, модель и доступные декодированные кадры."];
+            [self addNote:_processing.canRelight?@"AI: глубина рассчитывается в фоне, видео не ждёт нейросеть. AI+ означает применённый прогноз; FX+ — безопасная обработка без актуальной карты глубины.":@"Cinematic AI требует iOS 17+, модель и доступные декодированные кадры."];
             [self addNote:_processing.canEnhance?@"Обработка декодированных кадров · фактический апскейл.":@"После появления кадров плеер проверит доступность обработки. Если кадры недоступны, останется исходное видео."];
             [_panelRows addArrangedSubview:[self optionRow:@"fit-toggle" title:_zoomed?@"Заполнить экран   ✓":@"Заполнить экран"]];
             [_panelRows addArrangedSubview:[self optionRow:@"subtitles" title:@"Субтитры"]];

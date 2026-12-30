@@ -12,6 +12,13 @@ static BOOL depthError(NSError** error, NSInteger code, NSString* message) {
     return NO;
 }
 
+@implementation AniDepthSnapshot
+-(instancetype)initWithImage:(CIImage*)depth inverseRange:(float)inverseRange {
+    if((self=[super init])){_depthImage=depth;_inverseRange=inverseRange;}
+    return self;
+}
+@end
+
 @implementation AniDepthRelight {
     NSURL* _modelURL;
     MLModel* _model;
@@ -55,23 +62,23 @@ static BOOL depthError(NSError** error, NSInteger code, NSString* message) {
 
     // Gradient of predicted relative depth approximates local surface normals.
     // Bounded relighting preserves line art and skin hue; it is not inpainting.
-    NSString* source=@"kernel vec4 depthLight(__sample c, __sample l, __sample r, __sample u, __sample d, float invRange) {"
-       @"  float gx=clamp((r.r-l.r)*invRange,-0.22,0.22);"
-       @"  float gy=clamp((u.r-d.r)*invRange,-0.22,0.22);"
-       @"  vec3 n=normalize(vec3(-gx*3.4,-gy*3.4,1.0));"
+    NSString* source=@"kernel vec4 depthLight(__sample c, __sample l, __sample r, __sample u, __sample d, float invRange, float confidence) {"
+       @"  float gx=clamp((r.r-l.r)*invRange,-0.30,0.30);"
+       @"  float gy=clamp((u.r-d.r)*invRange,-0.30,0.30);"
+       @"  vec3 n=normalize(vec3(-gx*4.6,-gy*4.6,1.0));"
        @"  vec3 sun=normalize(vec3(-0.45,0.54,0.72));"
-       @"  float delta=clamp(dot(n,sun)-sun.z,-0.38,0.22);"
+       @"  float delta=clamp(dot(n,sun)-sun.z,-0.46,0.28);"
        @"  float lum=dot(c.rgb,vec3(0.2126,0.7152,0.0722));"
        @"  float protect=smoothstep(0.035,0.13,lum)*(1.0-smoothstep(0.78,1.0,lum));"
-       @"  float light=1.0+delta*0.52*protect;"
-       @"  vec3 tint=vec3(1.0)+vec3(0.032,0.014,-0.025)*max(delta,0.0)*protect;"
+       @"  float light=1.0+delta*0.90*protect*confidence;"
+       @"  vec3 tint=vec3(1.0)+vec3(0.032,0.014,-0.025)*max(delta,0.0)*protect*confidence;"
        @"  return vec4(clamp(c.rgb*light*tint,0.0,1.0),c.a);"
        @"}";
     _kernel=[CIColorKernel kernelWithString:source];
     if(!_kernel)return depthError(error,6,@"Не удалось создать GPU-эффект освещения");
     return YES;
 }
-- (CIImage*)relightFrame:(CIImage*)source context:(CIContext*)context inferenceTime:(CFTimeInterval*)elapsed error:(NSError**)error {
+- (AniDepthSnapshot*)estimateDepth:(CIImage*)source context:(CIContext*)context inferenceTime:(CFTimeInterval*)elapsed error:(NSError**)error {
     if(elapsed)*elapsed=0.;
     CGRect extent=source.extent;
     if(CGRectIsEmpty(extent)||CGRectIsInfinite(extent)||!context||![self load:error])return nil;
@@ -102,9 +109,16 @@ static BOOL depthError(NSError** error, NSInteger code, NSString* message) {
     std::sort(stats.begin(),stats.end());
     float range=stats[230]-stats[25];
     if(elapsed)*elapsed=CACurrentMediaTime()-start;
-    if(range<=.003f)return source;
-    float invRange=std::min(16.f,1.f/range);
-
+    float invRange=range<=.003f?0.f:std::min(16.f,1.f/range);
+    // CIImage retains its immutable decoded model output independently of the input buffer.
+    return [[AniDepthSnapshot alloc] initWithImage:raw inverseRange:invRange];
+}
+- (CIImage*)applySnapshot:(AniDepthSnapshot*)snapshot toFrame:(CIImage*)source confidence:(float)confidence error:(NSError**)error {
+    if(!snapshot||!source||!_kernel||!std::isfinite(confidence)){depthError(error,10,@"Карта глубины недоступна");return nil;}
+    float invRange=snapshot.inverseRange;
+    if(invRange<=0.f)return source;
+    CIImage* raw=snapshot.depthImage;CGRect de=raw.extent,extent=source.extent;
+    if(CGRectIsEmpty(de)||CGRectIsInfinite(de)||CGRectIsEmpty(extent)||CGRectIsInfinite(extent))return nil;
     CIImage* depth=[raw imageByApplyingTransform:CGAffineTransformMakeTranslation(-de.origin.x,-de.origin.y)];
     depth=[depth imageByApplyingTransform:CGAffineTransformMakeScale(extent.size.width/de.size.width,extent.size.height/de.size.height)];
     depth=[depth imageByApplyingTransform:CGAffineTransformMakeTranslation(extent.origin.x,extent.origin.y)];
@@ -119,8 +133,12 @@ static BOOL depthError(NSError** error, NSInteger code, NSString* message) {
     CIImage* right=[depth imageByApplyingTransform:CGAffineTransformMakeTranslation(-stepX,0)];
     CIImage* up=[depth imageByApplyingTransform:CGAffineTransformMakeTranslation(0,-stepY)];
     CIImage* down=[depth imageByApplyingTransform:CGAffineTransformMakeTranslation(0,stepY)];
-    CIImage* lit=[_kernel applyWithExtent:extent arguments:@[source,left,right,up,down,@(invRange)]];
+    CIImage* lit=[_kernel applyWithExtent:extent arguments:@[source,left,right,up,down,@(invRange),@(std::clamp(confidence,0.f,1.f))]];
     if(!lit)depthError(error,10,@"Не удалось построить свет по карте глубины");
     return lit;
+}
+- (CIImage*)relightFrame:(CIImage*)source context:(CIContext*)context inferenceTime:(CFTimeInterval*)elapsed error:(NSError**)error {
+    AniDepthSnapshot* snapshot=[self estimateDepth:source context:context inferenceTime:elapsed error:error];
+    return snapshot?[self applySnapshot:snapshot toFrame:source confidence:1.f error:error]:nil;
 }
 @end

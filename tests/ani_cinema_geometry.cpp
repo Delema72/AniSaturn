@@ -45,4 +45,15 @@ int main() {
     assert(streak==5);
     assert(ani::cinema::cinematicSlowStreak(3,.051,.055)==0);
     assert(ani::cinema::cinematicSlowStreak(3,.060,.055)==4);
+    ani::cinema::SceneSignature a,b;a.valid=b.valid=true;a.luma.fill(100);b.luma.fill(100);
+    assert(ani::cinema::sceneConfidence(a,b,.2)>.8f);
+    assert(ani::cinema::sceneConfidence(a,b,.8)>0.f);
+    assert(ani::cinema::sceneConfidence(a,b,1.51)==0.f);
+    b.luma.fill(200);assert(ani::cinema::sceneConfidence(a,b,.02)==0.f);
+    b.luma.fill(108);assert(ani::cinema::sceneConfidence(a,b,.2)>0.f);
+    assert(ani::cinema::sceneConfidence(a,b,.50)==0.f);
+    b.valid=false;assert(ani::cinema::sceneConfidence(a,b,0)==0.f);
+    assert(near(ani::cinema::neuralInterval(.025),.12));
+    assert(near(ani::cinema::neuralInterval(.15),.225));
+    assert(near(ani::cinema::neuralInterval(1),.65));
 }
