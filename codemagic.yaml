@@ -1,13 +1,13 @@
 workflows:
   anisaturn-unsigned:
-    name: Anidelux Neural SR 2.8.8 test IPA
+    name: Anidelux Neural SR 2.8.9 test IPA
     instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.8.8"
-        BUNDLE_ID: "anidelux.tg.pipersr"
+        APP_VERSION: "2.8.9"
+        BUNDLE_ID: "anidelux.tg.neuraladaptive"
     scripts:
       - name: Check Xcode and CMake
         script: |
@@ -44,8 +44,8 @@ workflows:
           set -euo pipefail
           xcrun --sdk macosx clang++ -std=c++20 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework QuartzCore tests/AniDepthSmoke.mm src/Releases/AniDepthRelight.mm -o /tmp/anidelux-depth
           /tmp/anidelux-depth "$CM_BUILD_DIR/model-build/compiled/DepthAnythingV2SmallF16.mlmodelc"
-          xcrun --sdk macosx clang++ -std=c++20 -mmacosx-version-min=13.0 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework Metal -framework QuartzCore tests/AniSpatialSRSmoke.mm src/Releases/AniSpatialSR.mm -o /tmp/anidelux-sr
-          /tmp/anidelux-sr "$CM_BUILD_DIR/model-build/compiled/PiperSR_2x_video_720p.mlmodelc" src/Releases/AniAnime4K.metal
+          xcrun --sdk macosx clang++ -std=c++20 -mmacosx-version-min=13.0 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework Metal -framework QuartzCore tests/AniSpatialSRSmoke.mm src/Releases/AniSpatialSR.mm src/Releases/AniDepthRelight.mm -o /tmp/anidelux-sr
+          /tmp/anidelux-sr "$CM_BUILD_DIR/model-build/compiled/PiperSR_2x_video_720p.mlmodelc" src/Releases/AniAnime4K.metal "$CM_BUILD_DIR/model-build/compiled/DepthAnythingV2SmallF16.mlmodelc"
       - name: Configure CMake
         script: |
           set -euo pipefail
@@ -81,7 +81,7 @@ workflows:
           test -s "$APP/AnideluxLoginAkame.jpg"
           ditto "$CM_BUILD_DIR/model-build/compiled/DepthAnythingV2SmallF16.mlmodelc" "$APP/DepthAnythingV2SmallF16.mlmodelc"
           ditto "$CM_BUILD_DIR/model-build/compiled/PiperSR_2x_video_720p.mlmodelc" "$APP/PiperSR_2x_video_720p.mlmodelc"
-          cp docs/NEURAL_SR_2_8_8.md docs/PIPERSR_MODEL_LICENSE.txt "$APP/"
+          cp docs/NEURAL_SR_2_8_8.md docs/NEURAL_ADAPTIVE_2_8_9.md docs/PIPERSR_MODEL_LICENSE.txt "$APP/"
           test -s "$APP/AniAnime4KShader.txt"
           test -d "$APP/PiperSR_2x_video_720p.mlmodelc"
           cp docs/CINEMATIC_AI_EXPERIMENT.md "$APP/"
@@ -96,15 +96,15 @@ workflows:
           /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist"
           mkdir -p Payload
           ditto "$APP" "Payload/AniSaturn.app"
-          ditto -c -k --keepParent Payload Anidelux-Neural-SR-2.8.8-test.ipa
-          unzip -tq Anidelux-Neural-SR-2.8.8-test.ipa
-          unzip -Z1 Anidelux-Neural-SR-2.8.8-test.ipa > ipa-manifest.txt
+          ditto -c -k --keepParent Payload Anidelux-Neural-SR-2.8.9-test.ipa
+          unzip -tq Anidelux-Neural-SR-2.8.9-test.ipa
+          unzip -Z1 Anidelux-Neural-SR-2.8.9-test.ipa > ipa-manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniSaturn' ipa-manifest.txt
           grep -F 'Payload/AniSaturn.app/DepthAnythingV2SmallF16.mlmodelc/' ipa-manifest.txt
           grep -F 'Payload/AniSaturn.app/PiperSR_2x_video_720p.mlmodelc/' ipa-manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniAnime4KShader.txt' ipa-manifest.txt
     artifacts:
-      - Anidelux-Neural-SR-2.8.8-test.ipa
+      - Anidelux-Neural-SR-2.8.9-test.ipa
       - build.log
   glass-visual-check:
     name: Anidelux Liquid Glass visual check
