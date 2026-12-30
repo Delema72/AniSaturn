@@ -2,12 +2,13 @@
 #import <CoreImage/CoreImage.h>
 #import <Metal/Metal.h>
 #import "AniSpatialSR.h"
+#import "AniDepthRelight.h"
 #include <cstdio>
 #include <cmath>
 
 int main(int argc,char** argv){
     @autoreleasepool {
-        if(argc!=3)return 1;
+        if(argc!=4)return 1;
         NSURL* model=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]];
         NSURL* shader=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[2]]];
         id<MTLDevice> device=MTLCreateSystemDefaultDevice();
@@ -37,7 +38,23 @@ int main(int argc,char** argv){
                 fprintf(stderr,"SR output color or orientation failed\n");CGColorSpaceRelease(cs);return 6;
             }
         }
+        // Real hybrid path: model estimates depth on the same scene,
+        // relights the image, then executes the trained Anime4K graph.
+        AniDepthRelight* depth=[[AniDepthRelight alloc] initWithModelURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[3]]]];
+        CFTimeInterval elapsed=0;
+        AniDepthSnapshot* snapshot=[depth estimateDepth:image context:ctx inferenceTime:&elapsed error:&error];
+        CIImage* lit=snapshot?[depth applySnapshot:snapshot toFrame:image confidence:1.f error:&error]:nil;
+        if(!lit||!std::isfinite(elapsed)||elapsed<=0){NSLog(@"Hybrid depth failed: %@",error);CGColorSpaceRelease(cs);return 7;}
+        id<MTLCommandBuffer> hybridCommand=[queue commandBuffer];
+        CIImage* hybrid=[anime upscale:lit context:ctx command:hybridCommand error:&error];
+        if(!hybrid||hybrid.extent.size.width!=1280||hybrid.extent.size.height!=720){NSLog(@"Hybrid CNN failed: %@",error);CGColorSpaceRelease(cs);return 8;}
+        [hybridCommand commit];[hybridCommand waitUntilCompleted];
+        if(hybridCommand.status!=MTLCommandBufferStatusCompleted){CGColorSpaceRelease(cs);return 9;}
+        uint8_t sample[4]={};
+        [ctx render:hybrid toBitmap:sample rowBytes:4 bounds:CGRectMake(400,200,1,1) format:kCIFormatRGBA8 colorSpace:cs];
+        if(sample[3]<200){CGColorSpaceRelease(cs);return 10;}
         CGColorSpaceRelease(cs);
+        puts("PASS Neural Cinema depth + Anime4K hybrid pipeline");
         puts("PASS PiperSR actual 2x Core ML inference");
         puts("PASS Anime4K actual Metal four-convolution 2x inference");
         puts("PASS output geometry and interior colors");
