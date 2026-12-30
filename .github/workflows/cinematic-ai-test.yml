@@ -1,0 +1,80 @@
+name: Cinematic AI experimental IPA
+on:
+  push:
+    branches: [ios-cinematic-ai-2.8.6-test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      APP_VERSION: "2.8.6"
+      BUNDLE_ID: "anidelux.tg.cinematic"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          if [[ -d /Applications/Xcode_26.3.app ]]; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          command -v cmake >/dev/null || brew install cmake
+      - name: Portable regression checks
+        run: |
+          set -euo pipefail
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Releases tests/ani_opening_timing.cpp -o /tmp/anidelux-opening
+          /tmp/anidelux-opening
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Releases tests/ani_cinema_geometry.cpp -o /tmp/anidelux-geometry
+          /tmp/anidelux-geometry
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Misc tests/ani_glass_menu_geometry.cpp -o /tmp/anidelux-glass-menu
+          /tmp/anidelux-glass-menu
+          python3 tests/check_palette_contrast.py
+          c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Main tests/ani_recommendation_pages.cpp -o /tmp/anidelux-recommendations
+          /tmp/anidelux-recommendations
+      - name: Compile verified model
+        run: |
+          set -euo pipefail
+          python3 scripts/fetch-cinematic-model.py model-build
+          mkdir -p model-build/compiled
+          xcrun coremlcompiler compile model-build/DepthAnythingV2SmallF16.mlpackage model-build/compiled
+          test -d model-build/compiled/DepthAnythingV2SmallF16.mlmodelc
+      - name: Run real Core ML and Core Image smoke
+        run: |
+          set -euo pipefail
+          xcrun --sdk macosx clang++ -std=c++20 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework QuartzCore tests/AniDepthSmoke.mm src/Releases/AniDepthRelight.mm -o /tmp/anidelux-depth
+          /tmp/anidelux-depth model-build/compiled/DepthAnythingV2SmallF16.mlmodelc
+      - name: Build unsigned device app
+        run: |
+          set -euo pipefail
+          cmake -G Xcode -S . -B build -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_CXX_STANDARD=20 -DCMAKE_OBJCXX_STANDARD=20 -DVER_SHORT="$APP_VERSION" -DVER_BUILD=22 -DBUNDLE_ID="$BUNDLE_ID"
+          xcodebuild -project build/AniSaturn.xcodeproj -scheme AniSaturn -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build_derived CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" | tee build.log
+      - name: Verify and package IPA
+        run: |
+          set -euo pipefail
+          APP=""
+          while IFS= read -r candidate; do
+            if [[ -f "$candidate/AniSaturn" ]]; then APP="$candidate"; break; fi
+          done < <(find "$PWD/build" "$PWD/build_derived" -type d -name AniSaturn.app -print)
+          test -n "$APP"
+          test -s "$APP/AnideluxLoginAkame.jpg"
+          cmp "$APP/AnideluxBrand.png" res/Assets.xcassets/AppIcon.appiconset/Anidelux-1024.png
+          xcrun lipo "$APP/AniSaturn" -verify_arch arm64
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "$BUNDLE_ID"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")" = "$APP_VERSION"
+          ditto model-build/compiled/DepthAnythingV2SmallF16.mlmodelc "$APP/DepthAnythingV2SmallF16.mlmodelc"
+          cp docs/CINEMATIC_AI_EXPERIMENT.md docs/DEPTH_MODEL_LICENSE.txt "$APP/"
+          mkdir -p Payload
+          ditto "$APP" Payload/AniSaturn.app
+          ditto -c -k --keepParent Payload Anidelux-Cinematic-AI-2.8.6-test.ipa
+          unzip -tq Anidelux-Cinematic-AI-2.8.6-test.ipa
+          unzip -Z1 Anidelux-Cinematic-AI-2.8.6-test.ipa > manifest.txt
+          grep -Fx 'Payload/AniSaturn.app/AniSaturn' manifest.txt
+          grep -F 'Payload/AniSaturn.app/DepthAnythingV2SmallF16.mlmodelc/' manifest.txt
+          shasum -a 256 Anidelux-Cinematic-AI-2.8.6-test.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anidelux-Cinematic-AI-2.8.6-test
+          path: Anidelux-Cinematic-AI-2.8.6-test.ipa
+          retention-days: 1
