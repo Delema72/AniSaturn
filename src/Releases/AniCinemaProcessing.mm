@@ -194,6 +194,7 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
     std::shared_ptr<GainState> _gainState;
     CVPixelBufferRef _lastPixelBuffer;
     ani::cinema::SceneSignature _depthSignature;
+    ani::cinema::AdaptiveSR _adaptiveSR;
 }
 @property(nonatomic,weak) AVPlayer* player;
 @property(nonatomic,weak) AVPlayerItem* item;
@@ -209,6 +210,9 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
 @property(nonatomic,readwrite) float gain;
 @property(nonatomic,readwrite) NSInteger enhancementMode;
 @property(nonatomic) NSInteger requestedMode;
+@property(nonatomic,copy) NSString* srFallbackReason;
+@property(nonatomic,readwrite) BOOL hybridDepthApplied;
+@property(nonatomic) double lastPiperMilliseconds;
 @property(nonatomic) unsigned cinematicSlowStreak;
 @property(nonatomic,strong) AniDepthRelight* depthRelight;
 @property(nonatomic,strong) AniPiperSR* piperSR;
@@ -272,8 +276,19 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
 -(BOOL)canRelight {return self.canEnhance&&[AniDepthRelight bundledModelAvailable];}
 -(BOOL)canPiperSR {return self.canEnhance&&[AniPiperSR bundledModelAvailable];}
 -(BOOL)canAnime4K {return self.canEnhance&&[NSBundle.mainBundle URLForResource:@"AniAnime4KShader" withExtension:@"txt"]!=nil;}
+-(NSInteger)selectedEnhancementMode {return _adaptiveSR.selected>=6?_adaptiveSR.selected:_requestedMode;}
+-(NSString*)enhancementStatus {
+    if(_adaptiveSR.selected<6)return @"";
+    NSProcessInfoThermalState state=NSProcessInfo.processInfo.thermalState;
+    if(_adaptiveSR.thermalPaused||state>=NSProcessInfoThermalStateSerious)
+        return state>=NSProcessInfoThermalStateCritical?@"Critical · нативное видео, CNN приостановлена":state>=NSProcessInfoThermalStateSerious?@"Serious · нативное видео; возобновление после охлаждения":@"Охлаждение · ждём 10 секунд стабильного состояния";
+    if(_adaptiveSR.budgetHeld)return _srFallbackReason?:@"Нативное видео · выберите CNN повторно";
+    if(_adaptiveSR.downgraded)return _srFallbackReason?:@"Адаптивно: Anime4K CNN";
+    if(_requestedMode==8)return _hybridDepthApplied?@"Neural Cinema · Anime4K + карта глубины":@"Neural Cinema · Anime4K, карта глубины ожидается";
+    return _displayingEnhancedFrame?(_requestedMode==6?@"Активный режим: PiperSR ×2":@"Активный режим: Anime4K CNN"):(_requestedMode==6?@"PiperSR ×2 · ожидается кадр":@"Anime4K CNN · ожидается кадр");
+}
 -(void)hideEnhanced {
-    _displayingEnhancedFrame=NO;_neuralFrameApplied=NO;
+    _displayingEnhancedFrame=NO;_neuralFrameApplied=NO;_hybridDepthApplied=NO;
     // Keep an almost transparent drawable surface attached to the video. The
     // native AVPlayerLayer remains visible beneath even during an output failure.
     _renderSurface.alpha=.001;
@@ -298,6 +313,7 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
     [self releaseLastPixel];[self hideEnhanced];
     _latestDepth=nil;_depthTime=-1;_nextDepthRequest=0;_depthFailed=NO;_depthSignature={};
     _spatialSRMilliseconds=0;_spatialSRFrames=0;_spatialSRTotalMS=0;_spatialSRMaxMS=0;
+    _adaptiveSR.select(0);_srFallbackReason=nil;_lastPiperMilliseconds=0;
     _enhancementReady=NO;_enhancementMode=0;_requestedMode=0;_cinematicSlowStreak=0;_legibleGroup=nil;_ambientColor=nil;
     _lastFrameHostTime=0;_lastPresentedHostTime=0;_lastColorHostTime=0;
     _videoTransform=CGAffineTransformIdentity;_redraw=NO;
@@ -383,38 +399,68 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
     if(_suspended==suspended)return;
     _suspended=suspended;[self invalidateRenderedFrame];
 }
+-(void)transitionAdaptiveSRTo:(NSInteger)mode {
+    if(_requestedMode==mode)return;
+    _requestedMode=mode;_enhancementMode=0;_renderRevision++;_redraw=mode!=0;
+    _cinematicSlowStreak=0;_latestDepth=nil;_depthTime=-1;_nextDepthRequest=0;_depthSignature={};
+    _spatialSRMilliseconds=0;_spatialSRFrames=0;_spatialSRTotalMS=0;_spatialSRMaxMS=0;
+    [self hideEnhanced];
+}
+-(void)updateAdaptiveSRAtTime:(CFTimeInterval)now {
+    if(_adaptiveSR.selected<6)return;
+    NSInteger mode=_adaptiveSR.update((int)NSProcessInfo.processInfo.thermalState,now);
+    [self transitionAdaptiveSRTo:mode];
+}
+-(void)fallbackAdaptiveSR:(NSString*)reason {
+    if(_adaptiveSR.selected<6)return;
+    NSInteger previous=_requestedMode;
+    if(previous==6)_lastPiperMilliseconds=_spatialSRMilliseconds;
+    _adaptiveSR.fallback(self.canAnime4K);
+    _srFallbackReason=_adaptiveSR.budgetHeld?[NSString stringWithFormat:@"Нативное видео · %@; выберите режим заново",reason]:[NSString stringWithFormat:@"Адаптивно: Anime4K · %@",reason];
+    [self updateAdaptiveSRAtTime:CACurrentMediaTime()];
+    [self completePending:NO message:_srFallbackReason];
+}
 -(void)disableCinematicForBudget:(NSString*)reason {
+    if(_adaptiveSR.selected>=6){[self fallbackAdaptiveSR:reason];return;}
     _requestedMode=0;_enhancementMode=0;_cinematicSlowStreak=0;_renderRevision++;_requestRevision++;_latestDepth=nil;_depthTime=-1;
     [self hideEnhanced];[self completePending:NO message:reason];
 }
 -(void)setEnhancementMode:(NSInteger)mode completion:(void(^)(BOOL,NSString*))completion {
-    if(mode<0||mode>7){if(completion)completion(NO,@"Неизвестный режим");return;}
-    [self completePending:NO message:@"Режим изменён"];
-    _requestRevision++;_renderRevision++;_cinematicSlowStreak=0;_spatialSRMilliseconds=0;_spatialSRFrames=0;_spatialSRTotalMS=0;_spatialSRMaxMS=0;_latestDepth=nil;_depthTime=-1;_nextDepthRequest=0;_depthSignature={};
-    if(mode==0){
-        _requestedMode=0;_enhancementMode=0;_redraw=NO;[self hideEnhanced];
-        if(completion)completion(YES,@"Апскейл выключен");return;
-    }
-    if(mode==5&&!self.canRelight){
-        if(completion)completion(NO,@"Нейросеть глубины недоступна для этого устройства или видео");return;
-    }
-    if(mode==6&&!self.canPiperSR){if(completion)completion(NO,@"PiperSR: модель или декодированные кадры недоступны");return;}
-    if(mode==7&&!self.canAnime4K){if(completion)completion(NO,@"Anime4K: модель или декодированные кадры недоступны");return;}
-    if(mode>=6&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious){if(completion)completion(NO,@"CNN недоступна: устройство нагрелось");return;}
-    if(mode>=4&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical){
-        if(completion)completion(NO,@"Cinematic недоступен: устройство нагрелось");return;
-    }
-    if(!self.canEnhance){if(completion)completion(NO,@"Нет декодированных кадров для FX — дождитесь начала видео");return;}
-    if(_legibleGroup&&[_item.currentMediaSelection selectedMediaOptionInMediaSelectionGroup:_legibleGroup]){
+    if(mode<0||mode>8){if(completion)completion(NO,@"Неизвестный режим");return;}
+    if(mode!=0&&!self.canEnhance){if(completion)completion(NO,@"Нет декодированных кадров для FX — дождитесь начала видео");return;}
+    if(mode!=0&&_legibleGroup&&[_item.currentMediaSelection selectedMediaOptionInMediaSelectionGroup:_legibleGroup]){
         if(completion)completion(NO,@"FX временно недоступен при встроенных субтитрах");return;
     }
-    _requestedMode=mode;_enhancementMode=0;_redraw=YES;[self hideEnhanced];_pendingCompletion=completion;
+    if(mode==5&&!self.canRelight){if(completion)completion(NO,@"Нейросеть глубины недоступна");return;}
+    if(mode==6&&!self.canPiperSR){if(completion)completion(NO,@"PiperSR: модель недоступна");return;}
+    if((mode==7||mode==8)&&!self.canAnime4K){if(completion)completion(NO,@"Anime4K: модель недоступна");return;}
+    if(mode==8&&!self.canRelight){if(completion)completion(NO,@"Neural Cinema: модель глубины недоступна");return;}
+    if(mode>=4&&mode<6&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical){
+        if(completion)completion(NO,@"Cinematic недоступен: критическое состояние нагрева");return;
+    }
+    [self completePending:NO message:@"Режим изменён"];
+    _requestRevision++;_renderRevision++;_cinematicSlowStreak=0;
+    _spatialSRMilliseconds=0;_spatialSRFrames=0;_spatialSRTotalMS=0;_spatialSRMaxMS=0;
+    _latestDepth=nil;_depthTime=-1;_nextDepthRequest=0;_depthSignature={};_depthFailed=NO;
+    _adaptiveSR.select(mode>=6?(int)mode:0);_srFallbackReason=nil;_lastPiperMilliseconds=0;
+    _requestedMode=mode;_enhancementMode=0;_redraw=mode!=0;[self hideEnhanced];
+    if(mode==0){if(completion)completion(YES,@"Апскейл выключен");return;}
+    if(mode>=6){
+        [self updateAdaptiveSRAtTime:CACurrentMediaTime()];
+        if(!_requestedMode){if(completion)completion(NO,self.enhancementStatus);return;}
+    }
+    _pendingCompletion=completion;
     NSUInteger request=_requestRevision;__weak auto weakSelf=self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
         AniCinemaProcessing* owner=weakSelf;
         if(owner&&owner->_requestRevision==request&&owner->_pendingCompletion){
-            owner->_requestedMode=0;owner->_enhancementMode=0;owner->_renderRevision++;
-            [owner hideEnhanced];[owner completePending:NO message:@"FX не получил кадр — исходное видео сохранено"];
+            if(owner->_adaptiveSR.selected>=6){
+                if(owner->_adaptiveSR.thermalPaused)[owner completePending:NO message:owner.enhancementStatus];
+                else [owner fallbackAdaptiveSR:@"CNN не получила кадр за 4 секунды"];
+            }else{
+                owner->_requestedMode=0;owner->_enhancementMode=0;owner->_renderRevision++;
+                [owner hideEnhanced];[owner completePending:NO message:@"FX не получил кадр — исходное видео сохранено"];
+            }
         }
     });
 }
@@ -422,11 +468,12 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
     if(!_item||_item!=_player.currentItem)return;
     if(_gain>1.f&&!self.canBoost)[self setRequestedGain:1.f];
     BOOL hot=NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious;
-    if(_requestedMode>=4&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical){
+    [self updateAdaptiveSRAtTime:hostTime];
+    if(_adaptiveSR.selected<6&&_requestedMode>=4&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical){
         [self disableCinematicForBudget:@"Cinematic отключён: критическая температура"];
     }
     if(hot){_latestDepth=nil;_depthTime=-1;}
-    if(hot&&_requestedMode>=6){[self disableCinematicForBudget:@"CNN отключена: устройство нагрелось"];return;}
+    if(_adaptiveSR.selected>=6&&_adaptiveSR.thermalPaused){[self hideEnhanced];[self completePending:NO message:self.enhancementStatus];return;}
     if(_suspended||!_renderSurface.window||_player.externalPlaybackActive||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
         if(_displayingEnhancedFrame)[self invalidateRenderedFrame];
         return;
@@ -475,13 +522,15 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
     AniDepthRelight* relight=_depthRelight;double pixelTime=_lastPixelTime;
     AniPiperSR* piper=_piperSR;AniAnime4K* anime=_animeSR;
     ani::cinema::SceneSignature currentSig;
-    if(mode==5&&!hot)currentSig=sceneSignatureFromBuffer(pixels);
+    BOOL wantsDepth=(mode==5||mode==8)&&!hot;
+    BOOL canScheduleDepth=wantsDepth&&(mode!=8||NSProcessInfo.processInfo.thermalState==NSProcessInfoThermalStateNominal);
+    if(wantsDepth)currentSig=sceneSignatureFromBuffer(pixels);
     float confidence=_latestDepth?ani::cinema::sceneConfidence(currentSig,_depthSignature,pixelTime-_depthTime):0.f;
-    AniDepthSnapshot* snapshot=mode==5&&confidence>.15f?_latestDepth:nil;
+    AniDepthSnapshot* snapshot=wantsDepth&&confidence>.15f?_latestDepth:nil;
     __weak auto weakSelf=self;
     // One asynchronous prediction in flight; always use fresh native video on
     // the render queue. A scene cut discards the old map instead of smearing it.
-    if(mode==5&&!hot&&!_depthFailed&&currentSig.valid&&!_depthInFlight&&hostTime>=_nextDepthRequest&&(buffer||!_latestDepth)){
+    if(canScheduleDepth&&!_depthFailed&&currentSig.valid&&!_depthInFlight&&hostTime>=_nextDepthRequest&&(buffer||!_latestDepth)){
         _depthInFlight=YES;_nextDepthRequest=hostTime+.15;
         CVPixelBufferRef mlPixels=CVPixelBufferRetain(pixels);
         CIContext* inferenceContext=_depthContext;
@@ -494,8 +543,8 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
                 dispatch_async(dispatch_get_main_queue(),^{
                     AniCinemaProcessing* owner=weakSelf;if(!owner)return;
                     owner->_depthInFlight=NO;
-                    if(owner->_generation!=gen||owner->_renderRevision!=rev||owner->_requestedMode!=5||owner->_suspended)return;
-                    owner->_nextDepthRequest=CACurrentMediaTime()+ani::cinema::neuralInterval(elapsed);
+                    if(owner->_generation!=gen||owner->_renderRevision!=rev||owner->_requestedMode!=mode||owner->_suspended)return;
+                    owner->_nextDepthRequest=CACurrentMediaTime()+(mode==8?std::max(.55,ani::cinema::neuralInterval(elapsed)):ani::cinema::neuralInterval(elapsed));
                     if(!result){owner->_depthFailed=YES;owner->_latestDepth=nil;return;}
                     if(NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
                     owner->_latestDepth=result;owner->_depthTime=pixelTime;owner->_depthSignature=currentSig;
@@ -514,6 +563,10 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
                     owner->_inFlight=NO;if(owner->_generation==gen&&ambient)owner->_ambientColor=ambient;
                 });return;
             }
+            if(mode>=6&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious){
+                CVPixelBufferRelease(pixels);
+                dispatch_async(dispatch_get_main_queue(),^{AniCinemaProcessing* owner=weakSelf;if(!owner)return;owner->_inFlight=NO;if(owner->_generation==gen&&owner->_renderRevision==rev)[owner updateAdaptiveSRAtTime:CACurrentMediaTime()];});return;
+            }
             CFTimeInterval spatialStart=CACurrentMediaTime();
             CIImage* source=normalizedImage(pixels,transform);
             BOOL usedDepth=NO;
@@ -522,13 +575,13 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
             // This work is already on the background serial queue with one frame in flight.
             if(mode==6&&source&&!hot)source=[piper upscale:source context:context error:&spatialError];
             if(source&&snapshot){
-                CIImage* lit=[relight applySnapshot:snapshot toFrame:source confidence:confidence error:nil];
-                if(lit){source=lit;usedDepth=YES;}
+                CIImage* lit=[relight applySnapshot:snapshot toFrame:source confidence:(mode==8?std::min(1.f,confidence*1.35f):confidence) error:nil];
+                if(lit){usedDepth=(lit!=source&&snapshot.inverseRange>0.f);source=lit;}
             }
             id<CAMetalDrawable> drawable=[layer nextDrawable];
             id<MTLCommandBuffer> command=drawable?[queue commandBuffer]:nil;
             CGSize actual=drawable?CGSizeMake(drawable.texture.width,drawable.texture.height):CGSizeZero;
-            if(mode==7&&source&&command&&!hot)source=[anime upscale:source context:context command:command error:&spatialError];
+            if((mode==7||mode==8)&&source&&command&&!hot)source=[anime upscale:source context:context command:command error:&spatialError];
             CIImage* image=source&&command?(mode>=6?placeSpatialImage(source,actual,fill):enhancedImage(source,mode>=4&&hot?1:(mode==5?4:mode),actual,fill)):nil;
             NSString* spatialFailure=mode>=6?(spatialError.localizedDescription?:@"CNN: кадр или GPU недоступны"):nil;
             if(!image){
@@ -568,6 +621,7 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
                          owner->_spatialSRMaxMS=MAX(owner->_spatialSRMaxMS,owner->_spatialSRMilliseconds);
                          if(owner->_spatialSRFrames%30==0)NSLog(@"Anidelux SR mode=%ld frames=%lu avg=%.1fms max=%.1fms",(long)mode,(unsigned long)owner->_spatialSRFrames,owner->_spatialSRTotalMS/owner->_spatialSRFrames,owner->_spatialSRMaxMS);
                      }
+                    if(mode>=6&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious){[owner updateAdaptiveSRAtTime:CACurrentMediaTime()];return;}
                     if(mode>=4){
                         // The SR budget includes packing, Core ML prediction and GPU presentation.
                          // Ignore initial model/pipeline compilation for the streak, not the stale-frame guard.
@@ -575,7 +629,9 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
                          double budget=mode>=6?.045:(mode==5?.045:.030);
                          owner->_cinematicSlowStreak=ani::cinema::cinematicSlowStreak(owner->_cinematicSlowStreak,measured,budget);
                         if(owner->_cinematicSlowStreak>=5){
-                            [owner disableCinematicForBudget:mode>=6?@"CNN отключена: недостаточно времени на кадр":@"Cinematic отключён: недостаточно GPU времени"];return;
+                            if(mode>=6)[owner fallbackAdaptiveSR:[NSString stringWithFormat:@"%.1f мс, бюджет 45 мс",owner->_spatialSRMilliseconds]];
+                            else [owner disableCinematicForBudget:@"Cinematic отключён: недостаточно GPU времени"];
+                            return;
                         }
                     }
                     // Cold model load or a seek may make this frame obsolete.
@@ -585,8 +641,8 @@ static CIImage* placeSpatialImage(CIImage* result,CGSize outputSize,BOOL fill) {
                         [owner hideEnhanced];return;
                     }
                     owner->_lastPresentedHostTime=CACurrentMediaTime();
-                    owner->_enhancementMode=mode;owner->_displayingEnhancedFrame=YES;owner->_neuralFrameApplied=usedDepth||mode>=6;owner->_renderSurface.alpha=1;
-                    NSString* message=mode==6?[NSString stringWithFormat:@"PiperSR ×2 · %.1f мс",owner->_spatialSRMilliseconds]:mode==7?[NSString stringWithFormat:@"Anime4K CNN ×2 · %.1f мс",owner->_spatialSRMilliseconds]:mode==5?@"Cinematic AI · адаптивный режим":mode==4?@"Cinematic · GPU-освещение и тон":@"FX · обработка кадров GPU";
+                    owner->_enhancementMode=mode;owner->_displayingEnhancedFrame=YES;owner->_neuralFrameApplied=usedDepth||mode>=6;owner->_hybridDepthApplied=(mode==8&&usedDepth);owner->_renderSurface.alpha=1;
+                    NSString* message=mode==6?[NSString stringWithFormat:@"PiperSR ×2 · %.1f мс",owner->_spatialSRMilliseconds]:mode==7?[NSString stringWithFormat:@"Anime4K CNN ×2 · %.1f мс",owner->_spatialSRMilliseconds]:mode==8?[NSString stringWithFormat:@"Neural Cinema · %@ · %.1f мс",usedDepth?@"CNN + глубина":@"CNN, карта ожидается",owner->_spatialSRMilliseconds]:mode==5?@"Cinematic AI · адаптивный режим":mode==4?@"Cinematic · GPU-освещение и тон":@"FX · обработка кадров GPU";
                      [owner completePending:YES message:message];
                 });
             }];
