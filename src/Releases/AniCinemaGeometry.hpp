@@ -51,4 +51,27 @@ inline unsigned cinematicSlowStreak(unsigned prior,double gpuSeconds,double budg
     if(!std::isfinite(gpuSeconds)||gpuSeconds<=0.)return prior;
     return gpuSeconds>budget ? std::min(prior+1,5u) : 0u;
 }
+
+struct AdaptiveSR {
+    int selected=0, target=0;
+    bool thermalPaused=false, budgetHeld=false, downgraded=false;
+    double coolSince=-1.;
+    void select(int mode) {selected=mode;target=mode;thermalPaused=false;budgetHeld=false;downgraded=false;coolSince=-1.;}
+    int update(int thermal, double now) {
+        if(selected<6)return 0;
+        // NSProcessInfoThermalState values: nominal=0, fair=1, serious=2, critical=3.
+        // Never start a CNN at serious/critical, even if the case feels cool.
+        if(thermal>=2){thermalPaused=true;coolSince=-1.;return 0;}
+        if(thermalPaused){
+            if(coolSince<0.)coolSince=now;
+            if(now-coolSince<10.)return 0;
+            thermalPaused=false;coolSince=-1.;
+        }
+        return budgetHeld?0:target;
+    }
+    void fallback(bool animeAvailable) {
+        if((target==6||target==8)&&animeAvailable){target=7;downgraded=true;return;}
+        budgetHeld=true;downgraded=true;
+    }
+};
 }
