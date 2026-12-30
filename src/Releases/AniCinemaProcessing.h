@@ -7,6 +7,7 @@
 @interface AniCinemaProcessing : NSObject
 @property(nonatomic,readonly) BOOL canBoost;
 @property(nonatomic,readonly) BOOL canEnhance;
+@property(nonatomic,readonly) BOOL canRelight;
 @property(nonatomic,readonly) float gain;
 @property(nonatomic,readonly) NSInteger enhancementMode;
 @property(nonatomic,readonly) BOOL displayingEnhancedFrame;

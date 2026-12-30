@@ -32,4 +32,17 @@ int main() {
     assert(near(enhancementFactor(3,1920,1080),2560./1920.));
     assert(near(enhancementFactor(3,3840,2160),1));
     assert(near(enhancementFactor(0,1280,720),1));
+    assert(near(enhancementFactor(4,1280,720),1.5));
+    assert(near(enhancementFactor(4,1920,1080),1));
+    assert(near(enhancementFactor(4,3840,2160),.5));
+    assert(near(enhancementFactor(4,0,0),1));
+    auto streak=ani::cinema::cinematicSlowStreak(0,.031);
+    assert(streak==1);
+    assert(ani::cinema::cinematicSlowStreak(streak,0)==1);
+    assert(ani::cinema::cinematicSlowStreak(streak,NAN)==1);
+    assert(ani::cinema::cinematicSlowStreak(streak,.016)==0);
+    for(int i=0;i<8;i++)streak=ani::cinema::cinematicSlowStreak(streak,.04);
+    assert(streak==5);
+    assert(ani::cinema::cinematicSlowStreak(3,.051,.055)==0);
+    assert(ani::cinema::cinematicSlowStreak(3,.060,.055)==4);
 }

@@ -1,13 +1,13 @@
 workflows:
   anisaturn-unsigned:
-    name: Anidelux unsigned iPhone IPA
+    name: Anidelux Cinematic AI test IPA
     instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
       xcode: 26.3
       vars:
-        APP_VERSION: "2.8.5"
-        BUNDLE_ID: "anidelux.tg"
+        APP_VERSION: "2.8.6"
+        BUNDLE_ID: "anidelux.tg.cinematic"
     scripts:
       - name: Check Xcode and CMake
         script: |
@@ -28,6 +28,18 @@ workflows:
           python3 tests/check_palette_contrast.py
           c++ -std=c++20 -Wall -Wextra -Werror -Isrc/Main tests/ani_recommendation_pages.cpp -o /tmp/anidelux-recommendations
           /tmp/anidelux-recommendations
+      - name: Fetch and verify licensed Core ML model
+        script: |
+          set -euo pipefail
+          python3 scripts/fetch-cinematic-model.py "$CM_BUILD_DIR/model-build"
+          mkdir -p "$CM_BUILD_DIR/model-build/compiled"
+          xcrun coremlcompiler compile "$CM_BUILD_DIR/model-build/DepthAnythingV2SmallF16.mlpackage" "$CM_BUILD_DIR/model-build/compiled"
+          test -d "$CM_BUILD_DIR/model-build/compiled/DepthAnythingV2SmallF16.mlmodelc"
+      - name: Real Core ML prediction and render smoke
+        script: |
+          set -euo pipefail
+          xcrun --sdk macosx clang++ -std=c++20 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework QuartzCore tests/AniDepthSmoke.mm src/Releases/AniDepthRelight.mm -o /tmp/anidelux-depth
+          /tmp/anidelux-depth "$CM_BUILD_DIR/model-build/compiled/DepthAnythingV2SmallF16.mlmodelc"
       - name: Configure CMake
         script: |
           set -euo pipefail
@@ -61,6 +73,10 @@ workflows:
           test -d "$APP"
           test -f "$APP/AniSaturn"
           test -s "$APP/AnideluxLoginAkame.jpg"
+          ditto "$CM_BUILD_DIR/model-build/compiled/DepthAnythingV2SmallF16.mlmodelc" "$APP/DepthAnythingV2SmallF16.mlmodelc"
+          cp docs/CINEMATIC_AI_EXPERIMENT.md "$APP/"
+          cp docs/DEPTH_MODEL_LICENSE.txt "$APP/"
+          test -d "$APP/DepthAnythingV2SmallF16.mlmodelc"
           cmp "$APP/AnideluxBrand.png" res/Assets.xcassets/AppIcon.appiconset/Anidelux-1024.png
           xcrun lipo "$APP/AniSaturn" -verify_arch arm64
           xcrun otool -L "$APP/AniSaturn"
@@ -70,12 +86,13 @@ workflows:
           /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist"
           mkdir -p Payload
           ditto "$APP" "Payload/AniSaturn.app"
-          ditto -c -k --keepParent Payload Anidelux.ipa
-          unzip -tq Anidelux.ipa
-          unzip -Z1 Anidelux.ipa > ipa-manifest.txt
+          ditto -c -k --keepParent Payload Anidelux-Cinematic-AI-2.8.6-test.ipa
+          unzip -tq Anidelux-Cinematic-AI-2.8.6-test.ipa
+          unzip -Z1 Anidelux-Cinematic-AI-2.8.6-test.ipa > ipa-manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniSaturn' ipa-manifest.txt
+          grep -F 'Payload/AniSaturn.app/DepthAnythingV2SmallF16.mlmodelc/' ipa-manifest.txt
     artifacts:
-      - Anidelux.ipa
+      - Anidelux-Cinematic-AI-2.8.6-test.ipa
       - build.log
   glass-visual-check:
     name: Anidelux Liquid Glass visual check

@@ -139,6 +139,7 @@ target_link_libraries(${PROJECT_NAME}
     "-framework QuartzCore"
     "-framework CoreMedia"
     "-framework CoreImage"
+    "-framework CoreML"
     "-framework Metal"
     "-framework CoreVideo"
     "-framework MediaToolbox"

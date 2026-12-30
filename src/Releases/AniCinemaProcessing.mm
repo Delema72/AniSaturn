@@ -1,4 +1,5 @@
 #import "AniCinemaProcessing.h"
+#import "AniDepthRelight.h"
 #import <MediaToolbox/MediaToolbox.h>
 #import <CoreImage/CoreImage.h>
 #import <Metal/Metal.h>
@@ -93,9 +94,29 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
     CIImage* scaled=lanczos.outputImage?:[image imageByApplyingTransform:CGAffineTransformMakeScale(scale,scale)];
     CGRect target=scaled.extent;
     if(CGRectIsEmpty(target)||CGRectIsInfinite(target))return nil;
+    if(mode==4){
+        // Cinematic is a deliberately moderate GPU lighting/grade prototype.
+        // Work at the bounded intermediate resolution; no new model is claimed.
+        CIFilter* tone=[CIFilter filterWithName:@"CIHighlightShadowAdjust"];
+        [tone setValue:scaled forKey:kCIInputImageKey];
+        [tone setValue:@.24 forKey:@"inputShadowAmount"];
+        [tone setValue:@.82 forKey:@"inputHighlightAmount"];
+        scaled=[(tone.outputImage?:scaled) imageByCroppingToRect:target];
+        CIFilter* contrast=[CIFilter filterWithName:@"CIColorControls"];
+        [contrast setValue:scaled forKey:kCIInputImageKey];
+        [contrast setValue:@.94 forKey:kCIInputSaturationKey];
+        [contrast setValue:@1.055 forKey:kCIInputContrastKey];
+        [contrast setValue:@0 forKey:kCIInputBrightnessKey];
+        scaled=[(contrast.outputImage?:scaled) imageByCroppingToRect:target];
+        CIFilter* detail=[CIFilter filterWithName:@"CIUnsharpMask"];
+        [detail setValue:[scaled imageByClampingToExtent] forKey:kCIInputImageKey];
+        [detail setValue:@2.0 forKey:kCIInputRadiusKey];
+        [detail setValue:@.26 forKey:kCIInputIntensityKey];
+        scaled=[(detail.outputImage?:scaled) imageByCroppingToRect:target];
+    }
     CIFilter* sharp=[CIFilter filterWithName:@"CISharpenLuminance"];
     [sharp setValue:[scaled imageByClampingToExtent] forKey:kCIInputImageKey];
-    [sharp setValue:@(mode==1?.18:mode==2?.38:.50) forKey:kCIInputSharpnessKey];
+    [sharp setValue:@(mode==1?.18:mode==2?.38:mode==4?.12:.50) forKey:kCIInputSharpnessKey];
     CIImage* result=[(sharp.outputImage?:scaled) imageByCroppingToRect:target];
     // Match AVPlayerLayer's fit/fill exactly. Transparent letterboxes leave
     // the original surface visible, including the host's ambient backdrop.
@@ -157,6 +178,8 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
 @property(nonatomic,readwrite) float gain;
 @property(nonatomic,readwrite) NSInteger enhancementMode;
 @property(nonatomic) NSInteger requestedMode;
+@property(nonatomic) unsigned cinematicSlowStreak;
+@property(nonatomic,strong) AniDepthRelight* depthRelight;
 @property(nonatomic) BOOL fillVideo;
 @property(nonatomic) BOOL suspended;
 @property(nonatomic) BOOL inFlight;
@@ -184,6 +207,7 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
             _commandQueue=[device newCommandQueue];
             _renderContext=[CIContext contextWithMTLDevice:device options:@{kCIContextCacheIntermediates:@NO}];
         }
+        _depthRelight=[[AniDepthRelight alloc] initWithModelURL:nil];
         _videoTransform=CGAffineTransformIdentity;_lastPixelTime=-1;
     }
     return self;
@@ -196,6 +220,7 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
 -(UIView*)enhancedView {return _renderSurface;}
 -(BOOL)canBoost {return _item&&_gainState&&_gainState->ready.load(std::memory_order_relaxed);}
 -(BOOL)canEnhance {return _item&&_enhancementReady&&_renderContext&&_commandQueue;}
+-(BOOL)canRelight {return self.canEnhance&&[AniDepthRelight bundledModelAvailable];}
 -(void)hideEnhanced {
     _displayingEnhancedFrame=NO;
     // Keep an almost transparent drawable surface attached to the video. The
@@ -220,7 +245,7 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
     _player=player;_item=item;_generation++;_renderRevision++;_requestRevision++;
     [self completePending:NO message:@"Видеопоток сменился"];
     [self releaseLastPixel];[self hideEnhanced];
-    _enhancementReady=NO;_enhancementMode=0;_requestedMode=0;_legibleGroup=nil;_ambientColor=nil;
+    _enhancementReady=NO;_enhancementMode=0;_requestedMode=0;_cinematicSlowStreak=0;_legibleGroup=nil;_ambientColor=nil;
     _lastFrameHostTime=0;_lastPresentedHostTime=0;_lastColorHostTime=0;
     _videoTransform=CGAffineTransformIdentity;_redraw=NO;
     _gainState=std::make_shared<GainState>();_gain=fminf(_gain,1.f);player.volume=_gain;
@@ -304,13 +329,23 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
     if(_suspended==suspended)return;
     _suspended=suspended;[self invalidateRenderedFrame];
 }
+-(void)disableCinematicForBudget:(NSString*)reason {
+    _requestedMode=0;_enhancementMode=0;_cinematicSlowStreak=0;_renderRevision++;_requestRevision++;
+    [self hideEnhanced];[self completePending:NO message:reason];
+}
 -(void)setEnhancementMode:(NSInteger)mode completion:(void(^)(BOOL,NSString*))completion {
-    if(mode<0||mode>3){if(completion)completion(NO,@"Неизвестный режим");return;}
+    if(mode<0||mode>5){if(completion)completion(NO,@"Неизвестный режим");return;}
     [self completePending:NO message:@"Режим изменён"];
-    _requestRevision++;_renderRevision++;
+    _requestRevision++;_renderRevision++;_cinematicSlowStreak=0;
     if(mode==0){
         _requestedMode=0;_enhancementMode=0;_redraw=NO;[self hideEnhanced];
         if(completion)completion(YES,@"Апскейл выключен");return;
+    }
+    if(mode==5&&!self.canRelight){
+        if(completion)completion(NO,@"Нейросеть глубины недоступна для этого устройства или видео");return;
+    }
+    if(mode>=4&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious){
+        if(completion)completion(NO,@"Cinematic недоступен: устройство нагрелось");return;
     }
     if(!self.canEnhance){if(completion)completion(NO,@"Нет декодированных кадров для FX — дождитесь начала видео");return;}
     if(_legibleGroup&&[_item.currentMediaSelection selectedMediaOptionInMediaSelectionGroup:_legibleGroup]){
@@ -329,6 +364,9 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
 -(void)renderFrameAtHostTime:(CFTimeInterval)hostTime {
     if(!_item||_item!=_player.currentItem)return;
     if(_gain>1.f&&!self.canBoost)[self setRequestedGain:1.f];
+    if(_requestedMode>=4&&NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious){
+        [self disableCinematicForBudget:@"Cinematic отключён: высокая температура"];
+    }
     if(_suspended||!_renderSurface.window||_player.externalPlaybackActive||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
         if(_displayingEnhancedFrame)[self invalidateRenderedFrame];
         return;
@@ -374,6 +412,7 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
     NSInteger mode=_requestedMode;NSUInteger rev=_renderRevision,gen=_generation;
     BOOL fill=_fillVideo;CGAffineTransform transform=_videoTransform;
     CIContext* context=_renderContext;id<MTLCommandQueue> queue=_commandQueue;
+    AniDepthRelight* relight=_depthRelight;double pixelTime=_lastPixelTime;
     __weak auto weakSelf=self;
     dispatch_async(_workQueue,^{
         @autoreleasepool {
@@ -386,10 +425,23 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
                 });return;
             }
             CIImage* source=normalizedImage(pixels,transform);
+            CFTimeInterval inferenceTime=0.;
+            if(mode==5){
+                NSError* depthFailure=nil;
+                source=source?[relight relightFrame:source context:context inferenceTime:&inferenceTime error:&depthFailure]:nil;
+                if(!source){
+                    CVPixelBufferRelease(pixels);
+                    dispatch_async(dispatch_get_main_queue(),^{
+                        AniCinemaProcessing* owner=weakSelf;if(!owner)return;
+                        owner->_inFlight=NO;if(owner->_generation!=gen||owner->_renderRevision!=rev)return;
+                        [owner disableCinematicForBudget:depthFailure.localizedDescription?:@"AI не обработал кадр — исходное видео"];
+                    });return;
+                }
+            }
             id<CAMetalDrawable> drawable=[layer nextDrawable];
             id<MTLCommandBuffer> command=drawable?[queue commandBuffer]:nil;
             CGSize actual=drawable?CGSizeMake(drawable.texture.width,drawable.texture.height):CGSizeZero;
-            CIImage* image=source&&command?enhancedImage(source,mode,actual,fill):nil;
+            CIImage* image=source&&command?enhancedImage(source,mode==5?4:mode,actual,fill):nil;
             if(!image){
                 CVPixelBufferRelease(pixels);
                 dispatch_async(dispatch_get_main_queue(),^{
@@ -405,6 +457,7 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
             [command presentDrawable:drawable];
             [command addCompletedHandler:^(id<MTLCommandBuffer> finished){
                 BOOL success=finished.status==MTLCommandBufferStatusCompleted;
+                CFTimeInterval gpuTime=finished.GPUEndTime-finished.GPUStartTime;
                 CVPixelBufferRelease(pixels);
                 dispatch_async(dispatch_get_main_queue(),^{
                     AniCinemaProcessing* owner=weakSelf;if(!owner)return;
@@ -412,9 +465,22 @@ static CIImage* enhancedImage(CIImage* image,NSInteger mode,CGSize outputSize,BO
                     if(owner->_generation==gen&&ambient)owner->_ambientColor=ambient;
                     if(owner->_generation!=gen||owner->_renderRevision!=rev||owner->_requestedMode!=mode||owner->_suspended)return;
                     if(!success){[owner hideEnhanced];owner->_redraw=YES;return;}
+                    if(mode>=4){
+                        double frameCost=mode==5?inferenceTime+gpuTime:gpuTime;
+                        owner->_cinematicSlowStreak=ani::cinema::cinematicSlowStreak(owner->_cinematicSlowStreak,frameCost,mode==5?.055:.030);
+                        if(owner->_cinematicSlowStreak>=5){
+                            [owner disableCinematicForBudget:@"Cinematic отключён: недостаточно GPU времени"];return;
+                        }
+                    }
+                    // Cold model load or a seek may make this frame obsolete.
+                    // Keep the native layer visible rather than show delayed imagery.
+                    double currentTime=CMTimeGetSeconds(owner->_player.currentTime);
+                    if(owner->_player.rate>0&&std::isfinite(currentTime)&&pixelTime>=0&&fabs(currentTime-pixelTime)>.20){
+                        [owner hideEnhanced];return;
+                    }
                     owner->_lastPresentedHostTime=CACurrentMediaTime();
                     owner->_enhancementMode=mode;owner->_displayingEnhancedFrame=YES;owner->_renderSurface.alpha=1;
-                    [owner completePending:YES message:@"FX · обработка кадров GPU"];
+                    [owner completePending:YES message:mode==5?@"Cinematic AI · нейросеть глубины":mode==4?@"Cinematic · GPU-освещение и тон":@"FX · обработка кадров GPU"];
                 });
             }];
             [command commit];
