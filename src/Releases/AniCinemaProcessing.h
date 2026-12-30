@@ -13,6 +13,9 @@
 @property(nonatomic,readonly) double spatialSRMilliseconds;
 @property(nonatomic,readonly) float gain;
 @property(nonatomic,readonly) NSInteger enhancementMode;
+@property(nonatomic,readonly) NSInteger selectedEnhancementMode;
+@property(nonatomic,readonly,copy) NSString* enhancementStatus;
+@property(nonatomic,readonly) BOOL hybridDepthApplied;
 @property(nonatomic,readonly) BOOL displayingEnhancedFrame;
 @property(nonatomic,readonly) BOOL neuralFrameApplied;
 @property(nonatomic,readonly,strong) UIView* enhancedView;
