@@ -1,0 +1,17 @@
+# Anidelux 2.8.8 — Neural SR experiment
+Only branch `ios-pipersr-2.8.8-test`. Distinct bundle `anidelux.tg.pipersr`; do not replace 2.8.7 or a stable installation. Existing player, designs, transport, subtitles, PiP, AirPlay, FX and Cinematic AI remain intact.
+
+Video settings: select **PiperSR ×2** or **Anime4K CNN**. Both use the existing serial background renderer, decoded unprotected pixels and one frame in flight. They never extract video or bypass protection, and do not process protected assets. The native player remains active underneath. Any mode failure, stale frame, overheating, or sustained slow processing restores the original presentation. Native subtitles and PiP/AirPlay retain existing guards.
+
+- PiperSR: full-frame Core ML video model, preferred CPU + Neural Engine (ANE execution is not proven on A16). Supported decoded sizes are approximately 640×360, 854×480, 1280×720 and portrait equivalents; no 1080p downsampling is hidden behind the ×2 label. Tensor conversion uses CPU + Core Image, which can be a substantial cost. The model was trained mainly on photos; anime performance may vary. Weights download at build time only, pinned revision and SHA-256 verified for model and weight binary; no AGPL upstream inference code copied.
+- Anime4K: trained Anime4K v3.2 Upscale-Denoise CNN x2 S (four 3×3 convolution passes, signed activations, learned residual + pixel shuffle). GPU Metal, optional, input up to 1080p. Preserves all trained weights; shader compiled lazily, no network. Original MIT license in shader and test fixture.
+- Spatial outputs are not fed through the legacy sharpening chain. Real 2× reconstruction before existing aspect-fit/fill presentation. These are spatial SR methods, not DLSS, generative relighting, or frame interpolation.
+
+## Attribution
+PiperSR by Ben Racicot / ModelPiper: https://modelpiper.com ; https://github.com/ModelPiper/PiperSR ; weights licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Unmodified original model weights, compiled to Apple's runtime format. Full-frame release: https://huggingface.co/ToolPiper/PiperSR-2x/tree/7bc566a63a11ae63f71b90d57f3c4280802ce444 . 
+Anime4K by bloc97, MIT license, https://github.com/bloc97/Anime4K ; Metal adaptation preserves upstream learned weights and transfers GLSL sampling to Metal.
+
+## Validation
+Portable check: `python3 tests/check_anime4k_weights.py` compares all 63 matrices, biases, activation signs and sample offsets, and checks pixel shuffle. The macOS CI path runs a real PiperSR prediction and compiles/runs the Metal CNN on an artificial frame, then checks shape and sample colors. That test must pass before packaging. The actual iOS build and A16 performance still need real-device testing.
+
+On iPhone 14 Pro Max: use the same authorized 360p/480p/720p and 1080p video segments; compare Off, Anime4K CNN, PiperSR ×2 and existing Cinematic AI. Keep the same brightness, playback speed and network source. At least 3 min/mode; record dropped frames, visible flicker/temporal inconsistency, last reported end-to-end ms, temperature, and battery drain. For 24 FPS aim below 41.7 ms/frame, for 30 FPS below 33.3 ms; a 45 ms sustained processing cutoff is only a safety threshold, not a claim of smooth playback. UI reports actual last processing time; console logs averages and maxima every 30 completed frames. Confirm seek, subtitle selection, episodes, PiP, pause, background/foreground, external playback, orientation and return to native. Do not promote until verified.

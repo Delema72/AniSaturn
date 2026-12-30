@@ -8,6 +8,9 @@
 @property(nonatomic,readonly) BOOL canBoost;
 @property(nonatomic,readonly) BOOL canEnhance;
 @property(nonatomic,readonly) BOOL canRelight;
+@property(nonatomic,readonly) BOOL canPiperSR;
+@property(nonatomic,readonly) BOOL canAnime4K;
+@property(nonatomic,readonly) double spatialSRMilliseconds;
 @property(nonatomic,readonly) float gain;
 @property(nonatomic,readonly) NSInteger enhancementMode;
 @property(nonatomic,readonly) BOOL displayingEnhancedFrame;
@@ -23,3 +26,4 @@
 -(void)setRenderingSuspended:(BOOL)suspended;
 -(void)invalidateRenderedFrame;
 @end
+

@@ -578,9 +578,12 @@ static NSString* formatTime(double seconds) {
             else [self addNote:@"Список доступных качеств пока загружается."];
             if(_loadingState)[_panelRows addArrangedSubview:[self optionRow:@"retry" title:@"Повторить загрузку"]];
             [self addSection:@"Улучшение изображения"];
-            NSArray* names=@[@"Выкл.",@"Мягкий",@"Anime",@"Высокое",@"Cinematic",@"Cinematic AI"];
-            [self addChoiceGrid:names keys:@[@"enhance-0",@"enhance-1",@"enhance-2",@"enhance-3",@"enhance-4",@"enhance-5"] selected:_processing.enhancementMode columns:3];
+            NSArray* names=@[@"Выкл.",@"Мягкий",@"Anime",@"Высокое",@"Cinematic",@"Cinematic AI",@"PiperSR ×2",@"Anime4K CNN"];
+            [self addChoiceGrid:names keys:@[@"enhance-0",@"enhance-1",@"enhance-2",@"enhance-3",@"enhance-4",@"enhance-5",@"enhance-6",@"enhance-7"] selected:_processing.enhancementMode columns:3];
             [self addNote:_processing.canRelight?@"AI: глубина рассчитывается в фоне, видео не ждёт нейросеть. AI+ означает применённый прогноз; FX+ — безопасная обработка без актуальной карты глубины.":@"Cinematic AI требует iOS 17+, модель и доступные декодированные кадры."];
+            [self addNote:_processing.canPiperSR?@"PiperSR ×2 · Core ML (предпочтение ANE), 360–720p. Ben Racicot / ModelPiper, CC BY 4.0.":@"PiperSR: модель доступна только при поддержке устройства и декодированном кадре."];
+            [self addNote:_processing.canAnime4K?@"Anime4K CNN · настоящая пространственная реконструкция и подавление артефактов аниме, до 1080p.":@"Anime4K CNN: требуется Metal и декодированный кадр."];
+            if(_processing.enhancementMode>=6&&_processing.spatialSRMilliseconds>0)[self addNote:[NSString stringWithFormat:@"Последний обработанный кадр: %.1f мс (весь путь).",_processing.spatialSRMilliseconds]];
             [self addNote:_processing.canEnhance?@"Обработка декодированных кадров · фактический апскейл.":@"После появления кадров плеер проверит доступность обработки. Если кадры недоступны, останется исходное видео."];
             [_panelRows addArrangedSubview:[self optionRow:@"fit-toggle" title:_zoomed?@"Заполнить экран   ✓":@"Заполнить экран"]];
             [_panelRows addArrangedSubview:[self optionRow:@"subtitles" title:@"Субтитры"]];
@@ -645,3 +648,4 @@ static NSString* formatTime(double seconds) {
     [self flashMessage:fill?@"На весь экран":@"Вписать видео"];
 }
 @end
+

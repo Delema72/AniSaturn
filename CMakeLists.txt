@@ -159,6 +159,14 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
 )
 
+# Trained Anime4K weights are embedded in a Metal source resource and compiled
+# lazily on the render queue. CMake does not treat the .metal as C++.
+set(ANIME4K_METAL "${CMAKE_CURRENT_SOURCE_DIR}/src/Releases/AniAnime4K.metal")
+set(ANIME4K_RESOURCE "${CMAKE_CURRENT_BINARY_DIR}/AniAnime4KShader.txt")
+configure_file("${ANIME4K_METAL}" "${ANIME4K_RESOURCE}" COPYONLY)
+set_source_files_properties("${ANIME4K_RESOURCE}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+target_sources(${PROJECT_NAME} PRIVATE "${ANIME4K_RESOURCE}")
+
 set(ASSET_CATALOG "${RES_DIR}/Assets.xcassets")
 # The opaque 1024 px icon is the single source for the asset catalog and
 # the offline brand image shown in the app. No artwork is downloaded at runtime.
@@ -209,3 +217,4 @@ endif()
 if(VER_BUILD)
     set_target_properties(${PROJECT_NAME} PROPERTIES XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION "${VER_BUILD}")
 endif()
+
