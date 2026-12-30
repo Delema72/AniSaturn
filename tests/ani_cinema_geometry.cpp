@@ -56,4 +56,29 @@ int main() {
     assert(near(ani::cinema::neuralInterval(.025),.12));
     assert(near(ani::cinema::neuralInterval(.15),.225));
     assert(near(ani::cinema::neuralInterval(1),.65));
+
+    ani::cinema::AdaptiveSR sr;
+    sr.select(6);
+    assert(sr.update(0,0.)==6);
+    sr.fallback(true);
+    assert(sr.selected==6&&sr.update(1,1.)==7&&sr.downgraded);
+    assert(sr.update(2,2.)==0&&sr.thermalPaused);
+    assert(sr.update(1,3.)==0);
+    assert(sr.update(3,8.)==0); // brief cool period is not sufficient
+    assert(sr.update(0,10.)==0);
+    assert(sr.update(0,19.)==0);
+    assert(sr.update(0,20.)==7);
+    assert(!sr.thermalPaused&&sr.selected==6);
+    sr.fallback(true);
+    assert(sr.update(0,21.)==0&&sr.budgetHeld); // no repeated slow loops
+    sr.select(8);
+    assert(sr.update(2,22.)==0);
+    assert(sr.update(0,23.)==0);
+    assert(sr.update(0,33.)==8);
+    sr.fallback(true);
+    assert(sr.update(0,34.)==7);
+    sr.select(0);
+    assert(sr.update(0,35.)==0&&sr.selected==0);
+    sr.select(6);sr.fallback(false);
+    assert(sr.update(0,36.)==0);
 }
