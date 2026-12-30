@@ -1,9 +1,6 @@
-name: Neural SR 2.8.8 experimental IPA
+name: Neural SR 2.8.9 experimental IPA
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - ios-pipersr-2.8.8-test
 permissions:
   contents: read
 jobs:
@@ -11,8 +8,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 25
     env:
-      APP_VERSION: "2.8.8"
-      BUNDLE_ID: "anidelux.tg.pipersr"
+      APP_VERSION: "2.8.9"
+      BUNDLE_ID: "anidelux.tg.neuraladaptive"
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
@@ -50,12 +47,12 @@ jobs:
           set -euo pipefail
           xcrun --sdk macosx clang++ -std=c++20 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework QuartzCore tests/AniDepthSmoke.mm src/Releases/AniDepthRelight.mm -o /tmp/anidelux-depth
           /tmp/anidelux-depth model-build/compiled/DepthAnythingV2SmallF16.mlmodelc
-          xcrun --sdk macosx clang++ -std=c++20 -mmacosx-version-min=13.0 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework Metal -framework QuartzCore tests/AniSpatialSRSmoke.mm src/Releases/AniSpatialSR.mm -o /tmp/anidelux-sr
-          /tmp/anidelux-sr "model-build/compiled/PiperSR_2x_video_720p.mlmodelc" src/Releases/AniAnime4K.metal
+          xcrun --sdk macosx clang++ -std=c++20 -mmacosx-version-min=13.0 -fobjc-arc -Isrc/Releases -framework Foundation -framework CoreImage -framework CoreML -framework CoreVideo -framework CoreGraphics -framework Metal -framework QuartzCore tests/AniSpatialSRSmoke.mm src/Releases/AniSpatialSR.mm src/Releases/AniDepthRelight.mm -o /tmp/anidelux-sr
+          /tmp/anidelux-sr "model-build/compiled/PiperSR_2x_video_720p.mlmodelc" src/Releases/AniAnime4K.metal model-build/compiled/DepthAnythingV2SmallF16.mlmodelc
       - name: Build unsigned device app
         run: |
           set -euo pipefail
-          cmake -G Xcode -S . -B build -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_CXX_STANDARD=20 -DCMAKE_OBJCXX_STANDARD=20 -DVER_SHORT="$APP_VERSION" -DVER_BUILD=24 -DBUNDLE_ID="$BUNDLE_ID"
+          cmake -G Xcode -S . -B build -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_CXX_STANDARD=20 -DCMAKE_OBJCXX_STANDARD=20 -DVER_SHORT="$APP_VERSION" -DVER_BUILD=25 -DBUNDLE_ID="$BUNDLE_ID"
           xcodebuild -project build/AniSaturn.xcodeproj -scheme AniSaturn -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build_derived CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" | tee build.log
       - name: Verify and package IPA
         run: |
@@ -72,23 +69,23 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")" = "$APP_VERSION"
           ditto model-build/compiled/DepthAnythingV2SmallF16.mlmodelc "$APP/DepthAnythingV2SmallF16.mlmodelc"
           ditto "model-build/compiled/PiperSR_2x_video_720p.mlmodelc" "$APP/PiperSR_2x_video_720p.mlmodelc"
-          cp docs/NEURAL_SR_2_8_8.md docs/PIPERSR_MODEL_LICENSE.txt "$APP/"
+          cp docs/NEURAL_SR_2_8_8.md docs/NEURAL_ADAPTIVE_2_8_9.md docs/PIPERSR_MODEL_LICENSE.txt "$APP/"
           test -s "$APP/AniAnime4KShader.txt"
           test -d "$APP/PiperSR_2x_video_720p.mlmodelc"
           cp docs/CINEMATIC_AI_EXPERIMENT.md docs/DEPTH_MODEL_LICENSE.txt "$APP/"
           mkdir -p Payload
           ditto "$APP" Payload/AniSaturn.app
-          ditto -c -k --keepParent Payload Anidelux-Neural-SR-2.8.8-test.ipa
-          unzip -tq Anidelux-Neural-SR-2.8.8-test.ipa
-          unzip -Z1 Anidelux-Neural-SR-2.8.8-test.ipa > manifest.txt
+          ditto -c -k --keepParent Payload Anidelux-Neural-SR-2.8.9-test.ipa
+          unzip -tq Anidelux-Neural-SR-2.8.9-test.ipa
+          unzip -Z1 Anidelux-Neural-SR-2.8.9-test.ipa > manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniSaturn' manifest.txt
           grep -F 'Payload/AniSaturn.app/DepthAnythingV2SmallF16.mlmodelc/' manifest.txt
           grep -F 'Payload/AniSaturn.app/PiperSR_2x_video_720p.mlmodelc/' manifest.txt
           grep -Fx 'Payload/AniSaturn.app/AniAnime4KShader.txt' manifest.txt
-          shasum -a 256 Anidelux-Neural-SR-2.8.8-test.ipa
+          shasum -a 256 Anidelux-Neural-SR-2.8.9-test.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: Anidelux-Neural-SR-2.8.8-test
-          path: Anidelux-Neural-SR-2.8.8-test.ipa
+          name: Anidelux-Neural-SR-2.8.9-test
+          path: Anidelux-Neural-SR-2.8.9-test.ipa
           retention-days: 1
 
