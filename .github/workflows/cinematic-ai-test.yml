@@ -1,7 +1,5 @@
 name: Cinematic AI experimental IPA
 on:
-  push:
-    branches: [ios-cinematic-ai-2.8.6-test]
   workflow_dispatch:
 permissions:
   contents: read
